@@ -1,6 +1,81 @@
 # CHANGELOG
 
 
+## v1.1.0 (2026-12-06)
+
+### Build System
+
+- Update dependencies and replace the GPL-licensed URI validator
+  ([`4e9d1af`](https://github.com/Nya-Foundation/nacho/commit/4e9d1afe5fa56bf86a4947ee6a7ac8a1b9a1b36a))
+
+- schema extra: rfc3987 (GPLv3+) -> rfc3986-validator (MIT); jsonschema uses either for the 'uri'
+  format check. - Raise dependency floors to versions the suite passes on with --resolution
+  lowest-direct, and refresh the lockfile to current releases. - Bump GitHub Actions to current
+  majors and pin trivy-action to a release instead of @master.
+
+### Chores
+
+- Require Python 3.11 and modernise type hints
+  ([`817dcdb`](https://github.com/Nya-Foundation/nacho/commit/817dcdbf854b2a6eb1d001b46adb32a5e609cd55))
+
+Python 3.9 and 3.10 are past end of life. Dropping them removes the tomli backport, the
+  typing.Dict/Optional style, and the duplicate dependency resolutions in the lockfile.
+
+- Type-check the package with mypy in CI
+  ([`f0e53e8`](https://github.com/Nya-Foundation/nacho/commit/f0e53e870eafac9fe0451e06a3d009631d4f7c1e))
+
+### Continuous Integration
+
+- Pin setup-uv and dependency-review to release tags
+  ([`773e44d`](https://github.com/Nya-Foundation/nacho/commit/773e44d7fb1774d44be439a25f553f4872c5e913))
+
+Neither action publishes a floating major tag, so @v10 and @v5 did not resolve.
+
+### Documentation
+
+- Mark the project feature-complete and in maintenance mode
+  ([`ddc1d45`](https://github.com/Nya-Foundation/nacho/commit/ddc1d45bfc0157412233873db90009a1c71cb6b5))
+
+- Rewrite the documentation as a short README plus focused guides
+  ([`6328f42`](https://github.com/Nya-Foundation/nacho/commit/6328f42c286142d8835d9917f68bd706f05c489b))
+
+The README is now a front page: what Nacho is, how to install it, and the three ways to use it.
+  Reference material moves to docs/ (library, remote client, server, REST API, CLI). The Chinese and
+  Japanese READMEs mirror the front page and link to the English guides.
+
+Every example and stated behaviour was checked against the code. The Docker quick start now
+  publishes on loopback unless an API key is set.
+
+### Features
+
+- Custom validator for rules a JSON Schema cannot express
+  ([`222096f`](https://github.com/Nya-Foundation/nacho/commit/222096f5f330e3065d02f8e84f052104c1b4bf55))
+
+Nacho(validator=fn) runs fn on every candidate config after the schema check, so cross-field rules
+  are enforced on local writes, server writes, and saves from the management UI rather than only by
+  the embedding application after the fact.
+
+The four write methods now share one validate-swap-emit path.
+
+### Refactoring
+
+- **server**: Build history snapshot paths through safe_child_path
+  ([`29021c2`](https://github.com/Nya-Foundation/nacho/commit/29021c2d5bdf4b8b64f31af673d79ee6aa706d77))
+
+The revision number reaches the filename from the request. It is an int, so it cannot traverse, but
+  joining it outside the normalise-and-check guard left CodeQL unable to verify that
+  (py/path-injection in HistoryStore.get).
+
+### Testing
+
+- Run a plain pytest without the browser extra installed
+  ([`12dcb0c`](https://github.com/Nya-Foundation/nacho/commit/12dcb0c6d97098e81b7bd2cd7427a871750c0394))
+
+tests/ui imported playwright at module level, so collection failed for anyone without the uitest
+  extra even though those tests are deselected by default. Also installs httpx2, which current
+  Starlette wants for its TestClient.
+
+
 ## v1.0.0 (2026-07-18)
 
 ### Bug Fixes

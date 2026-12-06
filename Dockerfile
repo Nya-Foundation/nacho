@@ -30,6 +30,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
+# Take OS security fixes released after the base image was built, and drop
+# pip: nothing is installed at runtime, and the libraries pip vendors are
+# reported by image scanners.
+RUN apk upgrade --no-cache && \
+    python -m pip uninstall -y pip
+
 RUN addgroup -S nacho && \
     adduser -S -G nacho -s /sbin/nologin -h /app -g "Non-privileged app user" nacho
 
