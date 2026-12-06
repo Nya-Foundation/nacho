@@ -67,7 +67,7 @@ pip install nacho-python[schema]    # JSON Schema validation for standalone use
 pip install nacho-python            # core: standalone local file management
 ```
 
-Requires Python 3.9 or later. Docker images are available for containerized
+Requires Python 3.11 or later. Docker images are available for containerized
 deployments (see [Docker](#docker)).
 
 ## Quick start

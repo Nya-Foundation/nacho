@@ -7,7 +7,7 @@ name = "nacho-python"
 version = "1.0.0"
 description = "Nacho - Lightweight, schema-first dynamic configuration service"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 
 license = "MIT"
 license-files = ["LICENSE"]
@@ -18,8 +18,6 @@ authors = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -29,7 +27,6 @@ classifiers = [
 # Core dependencies only - minimal install
 dependencies = [
     "pyyaml>=6.0",
-    "tomli>=2.0.0; python_version<'3.11'",
     "tomli-w>=1.0.0",
 ]
 
@@ -104,13 +101,10 @@ include = ["nacho*"] # Include nacho and its subpackages
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
-ignore = [
-    "UP006", "UP007", "UP035", "UP045",  # keep typing.Dict/Optional style on py39
-]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B017"]

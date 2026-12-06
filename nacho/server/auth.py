@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hmac
 import logging
-from typing import Any, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
 from urllib.parse import unquote
 
 from fastapi import Request, WebSocket
@@ -20,7 +21,7 @@ _SESSION_COOKIE = "NACHO_api_key"
 _DEFAULT_PUBLIC_PATHS = ("/", "/health", "/favicon.ico", "/ui", "/docs", "/redoc", "/openapi.json")
 
 
-def validate_api_key(name: str, value: Any) -> Optional[str]:
+def validate_api_key(name: str, value: Any) -> str | None:
     """Return *value* if it is a usable API key, raising TypeError otherwise.
 
     Keys are compared as UTF-8 bytes, so a non-str key would only fail when
@@ -44,7 +45,7 @@ class AuthGuard:
     write runs the server with ``--read-only``.
     """
 
-    def __init__(self, api_key: Optional[str] = None) -> None:
+    def __init__(self, api_key: str | None = None) -> None:
         self.api_key = validate_api_key("api_key", api_key)
 
     @property
@@ -56,7 +57,7 @@ class AuthGuard:
         # Compare as bytes: compare_digest raises TypeError on non-ASCII str input.
         return hmac.compare_digest(token.encode("utf-8"), key.encode("utf-8"))
 
-    def verify_token(self, token: Optional[str]) -> bool:
+    def verify_token(self, token: str | None) -> bool:
         """True when *token* carries the API key (with or without "Bearer ")."""
         if not self.enabled:
             return True
@@ -69,7 +70,7 @@ class AuthGuard:
             return False
         return self._matches(token, self.api_key)
 
-    def verify_cookie(self, raw: Optional[str]) -> bool:
+    def verify_cookie(self, raw: str | None) -> bool:
         """Verify the session cookie, which the UI writes URL-encoded.
 
         The raw form is also accepted so a cookie written before encoding
@@ -106,7 +107,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         self,
         app,
         auth: AuthGuard,
-        logger: Optional[logging.Logger] = None,
+        logger: logging.Logger | None = None,
         public_paths: Sequence[str] = _DEFAULT_PUBLIC_PATHS,
     ) -> None:
         super().__init__(app)

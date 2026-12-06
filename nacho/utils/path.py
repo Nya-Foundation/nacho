@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any, Dict, List, MutableMapping, Tuple
+from collections.abc import MutableMapping
+from typing import Any
 
 
-def _parse_segment(segment: str) -> List[str]:
+def _parse_segment(segment: str) -> list[str]:
     m = re.match(r"^([^[\]]+)\[([^\]]+)\]$", segment)
     if m:
         key, index = m.groups()
@@ -15,7 +16,7 @@ def _parse_segment(segment: str) -> List[str]:
     return [segment]
 
 
-def parse_path(path: str) -> List[str]:
+def parse_path(path: str) -> list[str]:
     """Split a dot-notation path into a flat list of keys and array indices.
 
     Examples:
@@ -30,7 +31,7 @@ def parse_path(path: str) -> List[str]:
     return result
 
 
-def get_nested_value(data: Dict[str, Any], path: str, default: Any = None) -> Any:
+def get_nested_value(data: dict[str, Any], path: str, default: Any = None) -> Any:
     """Retrieve a value by dot-notation path; return *default* when absent."""
     if not path:
         return data
@@ -48,7 +49,7 @@ def get_nested_value(data: Dict[str, Any], path: str, default: Any = None) -> An
         return default
 
 
-def set_nested_value(data: Dict[str, Any], path: str, value: Any) -> bool:
+def set_nested_value(data: dict[str, Any], path: str, value: Any) -> bool:
     """Set a value by dot-notation path, creating intermediate dicts as needed.
 
     Returns True when the value changed, False when the stored value was
@@ -111,7 +112,7 @@ def set_nested_value(data: Dict[str, Any], path: str, value: Any) -> bool:
     return True
 
 
-def delete_nested_value(data: Dict[str, Any], path: str) -> Tuple[bool, Any]:
+def delete_nested_value(data: dict[str, Any], path: str) -> tuple[bool, Any]:
     """Delete a value by dot-notation path.
 
     Returns (True, old_value) on success, (False, None) when the key is absent.
@@ -148,7 +149,7 @@ def delete_nested_value(data: Dict[str, Any], path: str) -> Tuple[bool, Any]:
         return False, None
 
 
-def deep_merge(source: Dict[str, Any], destination: Dict[str, Any]) -> Dict[str, Any]:
+def deep_merge(source: dict[str, Any], destination: dict[str, Any]) -> dict[str, Any]:
     """Return a new dict that is *destination* deep-merged with *source*.
 
     Source keys take precedence; nested dicts are merged recursively.

@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
       fail-fast: false # Ensure all Python versions are tested
     steps:
     - name: Checkout code
@@ -76,7 +76,7 @@ jobs:
       # Oldest supported + current release: live behavior (sockets, asyncio,
       # subprocesses) is where version differences actually show up.
       matrix:
-        python-version: ['3.9', '3.13']
+        python-version: ['3.11', '3.14']
       fail-fast: false
     steps:
     - name: Checkout code

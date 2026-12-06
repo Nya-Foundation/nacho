@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Optional, Union
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -31,12 +31,12 @@ def normalize_format(value: str) -> str:
 class ConfigRequest(BaseModel):
     """Full configuration payload."""
 
-    data: Union[str, Dict[str, Any]] = Field(
+    data: str | dict[str, Any] = Field(
         ...,
         description="Configuration data as an object, or as an encoded string",
     )
     format: str = Field(default="json", description="json, yaml, or toml")
-    revision: Optional[int] = Field(
+    revision: int | None = Field(
         default=None,
         ge=1,
         description="Expected app revision for optimistic concurrency",
@@ -63,8 +63,8 @@ class AppReplaceRequest(ConfigRequest):
     Renaming is done via PATCH /api/apps/{name}/metadata, not here.
     """
 
-    description: Optional[str] = Field(default=None, max_length=256)
-    schema_: Optional[Union[str, Dict[str, Any]]] = Field(
+    description: str | None = Field(default=None, max_length=256)
+    schema_: str | dict[str, Any] | None = Field(
         default=None,
         alias="schema",
         description="Optional JSON Schema as an object, or as an encoded string",
@@ -92,7 +92,7 @@ class AppCreateRequest(AppReplaceRequest):
 class ConvertRequest(BaseModel):
     """Convert a config or schema payload between json, yaml, and toml."""
 
-    data: Union[str, Dict[str, Any]] = Field(
+    data: str | dict[str, Any] = Field(
         ...,
         description="Payload as an object, or as an encoded string in the source format",
     )
@@ -109,13 +109,13 @@ class ConvertRequest(BaseModel):
 class SchemaUpdateRequest(BaseModel):
     """Replace (or clear) an app's JSON Schema after creation."""
 
-    schema_: Optional[Union[str, Dict[str, Any]]] = Field(
+    schema_: str | dict[str, Any] | None = Field(
         default=None,
         alias="schema",
         description="JSON Schema as an object or encoded string; null clears the schema",
     )
     schema_format: str = Field(default="json", description="json, yaml, or toml")
-    revision: Optional[int] = Field(
+    revision: int | None = Field(
         default=None,
         ge=1,
         description="Expected app revision for optimistic concurrency",
@@ -131,9 +131,9 @@ class SchemaUpdateRequest(BaseModel):
 class AppMetadataRequest(BaseModel):
     """Rename an app or change its description."""
 
-    name: Optional[str] = Field(default=None, min_length=1, max_length=64)
-    description: Optional[str] = Field(default=None, max_length=256)
-    revision: Optional[int] = Field(
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    description: str | None = Field(default=None, max_length=256)
+    revision: int | None = Field(
         default=None,
         ge=1,
         description="Expected app revision for optimistic concurrency",
@@ -141,7 +141,7 @@ class AppMetadataRequest(BaseModel):
 
     @field_validator("name")
     @classmethod
-    def validate_name(cls, value: Optional[str]) -> Optional[str]:
+    def validate_name(cls, value: str | None) -> str | None:
         if value is None:
             return value
         return validate_app_name(value)
@@ -151,7 +151,7 @@ class RollbackRequest(BaseModel):
     """Restore config and schema from a history snapshot (as a new revision)."""
 
     revision: int = Field(..., ge=1, description="History revision to restore")
-    expected_revision: Optional[int] = Field(
+    expected_revision: int | None = Field(
         default=None,
         ge=1,
         description="Expected current app revision for optimistic concurrency",
@@ -163,7 +163,7 @@ class PathUpdateRequest(BaseModel):
 
     value: Any
     type: str = Field(default="raw", description="raw, str, int, float, bool, list, or dict")
-    revision: Optional[int] = Field(
+    revision: int | None = Field(
         default=None,
         ge=1,
         description="Expected app revision for optimistic concurrency",

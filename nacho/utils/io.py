@@ -6,20 +6,12 @@ import json
 import logging
 import os
 import tempfile
+import tomllib
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any
 
+import tomli_w
 import yaml
-
-try:
-    import tomllib  # Python ≥ 3.11
-except ImportError:  # pragma: no cover - Python < 3.11 fallback
-    import tomli as tomllib  # type: ignore[no-redef]
-
-try:
-    import tomli_w
-except ImportError:  # pragma: no cover - optional TOML-write dependency
-    tomli_w = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +20,7 @@ def _suffix(path: Path) -> str:
     return path.suffix.lower()
 
 
-def load_file(path: Union[str, Path]) -> Dict[str, Any]:
+def load_file(path: str | Path) -> dict[str, Any]:
     """Load a YAML / JSON / TOML file and return a dict.
 
     Returns an empty dict when the file is missing or empty.
@@ -59,7 +51,7 @@ def load_file(path: Union[str, Path]) -> Dict[str, Any]:
 _SUFFIX_FORMATS = {".yaml": "yaml", ".yml": "yaml", ".json": "json", ".toml": "toml"}
 
 
-def save_file(path: Union[str, Path], data: Dict[str, Any], *, file_mode: int = 0o644) -> None:
+def save_file(path: str | Path, data: dict[str, Any], *, file_mode: int = 0o644) -> None:
     """Persist *data* atomically to a YAML / JSON / TOML file.
 
     Raises IOError on write failures, ValueError when the data cannot be
@@ -93,7 +85,7 @@ def save_file(path: Union[str, Path], data: Dict[str, Any], *, file_mode: int = 
                 logger.warning("Failed to clean temporary file %s", tmp_name)
 
 
-def load_string(text: str, fmt: str = "json") -> Dict[str, Any]:
+def load_string(text: str, fmt: str = "json") -> dict[str, Any]:
     """Parse a config string in the given format ('json', 'yaml', 'toml').
 
     Returns an empty dict for blank input.
@@ -107,7 +99,7 @@ def load_string(text: str, fmt: str = "json") -> Dict[str, Any]:
     return json.loads(text)
 
 
-def dump_string(data: Dict[str, Any], fmt: str = "json") -> str:
+def dump_string(data: dict[str, Any], fmt: str = "json") -> str:
     """Serialize a config dict to a string in the given format.
 
     Raises ValueError for unsupported formats or data the format cannot
@@ -123,10 +115,6 @@ def dump_string(data: Dict[str, Any], fmt: str = "json") -> str:
         except yaml.YAMLError as exc:
             raise ValueError(f"Data cannot be represented as YAML: {exc}") from exc
     if fmt == "toml":
-        if tomli_w is None:
-            raise ValueError(
-                "TOML write support requires 'tomli_w'. Install with: pip install tomli-w"
-            )
         try:
             return tomli_w.dumps(data)
         except (TypeError, ValueError) as exc:

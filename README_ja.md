@@ -67,7 +67,7 @@ pip install nacho-python[schema]    # スタンドアロン利用向けの JSON 
 pip install nacho-python            # コア: スタンドアロンのローカルファイル管理
 ```
 
-Python 3.9 以降が必要です。コンテナデプロイ向けに Docker イメージも提供しています
+Python 3.11 以降が必要です。コンテナデプロイ向けに Docker イメージも提供しています
 （[Docker](#docker) を参照）。
 
 ## クイックスタート

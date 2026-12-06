@@ -62,7 +62,7 @@ pip install nacho-python[schema]    # 独立模式下的 JSON Schema 校验
 pip install nacho-python            # 核心：独立的本地文件管理
 ```
 
-需要 Python 3.9 或更高版本。容器化部署可使用 Docker 镜像（参见 [Docker](#docker)）。
+需要 Python 3.11 或更高版本。容器化部署可使用 Docker 镜像（参见 [Docker](#docker)）。
 
 ## 快速开始
 

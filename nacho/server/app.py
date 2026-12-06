@@ -6,7 +6,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 import uvicorn
 from fastapi import (
@@ -60,12 +60,12 @@ class NachoOrchestrator:
 
     def __init__(
         self,
-        apps: Union[Dict[str, Nacho], Nacho, None] = None,
-        api_key: Optional[str] = None,
+        apps: dict[str, Nacho] | Nacho | None = None,
+        api_key: str | None = None,
         read_only: bool = False,
-        cors_origins: Optional[List[str]] = None,
-        data_dir: Optional[Union[str, Path]] = None,
-        logger: Optional[logging.Logger] = None,
+        cors_origins: list[str] | None = None,
+        data_dir: str | Path | None = None,
+        logger: logging.Logger | None = None,
         history_limit: int = 50,
     ) -> None:
         self.read_only = read_only
@@ -94,7 +94,7 @@ class NachoOrchestrator:
         self._setup_middleware()
         self._setup_routes()
 
-    def _load_initial_apps(self, apps: Union[Dict[str, Nacho], Nacho, None]) -> None:
+    def _load_initial_apps(self, apps: dict[str, Nacho] | Nacho | None) -> None:
         if apps is None:
             return
         if isinstance(apps, Nacho):
@@ -151,7 +151,7 @@ class NachoOrchestrator:
 
     def _setup_routes(self) -> None:
         @self.app.get("/")
-        def root() -> Dict[str, Any]:
+        def root() -> dict[str, Any]:
             return {
                 "name": "nacho",
                 "version": __version__,
@@ -160,7 +160,7 @@ class NachoOrchestrator:
             }
 
         @self.app.get("/health")
-        def health() -> Dict[str, Any]:
+        def health() -> dict[str, Any]:
             return {
                 "status": "ok",
                 "version": __version__,
@@ -181,11 +181,11 @@ class NachoOrchestrator:
             return FileResponse(_UI_INDEX, media_type="text/html")
 
         @self.app.get("/api/apps")
-        def list_apps() -> Dict[str, Dict[str, Dict[str, Any]]]:
+        def list_apps() -> dict[str, dict[str, dict[str, Any]]]:
             return {"data": self.manager.list_info()}
 
         @self.app.post("/api/convert")
-        def convert_payload(request: ConvertRequest) -> Dict[str, Any]:
+        def convert_payload(request: ConvertRequest) -> dict[str, Any]:
             """Convert a config/schema payload between json, yaml, and toml."""
             try:
                 obj = self._parse_config(request.data, request.from_)
@@ -197,7 +197,7 @@ class NachoOrchestrator:
             return {"format": request.to, "data": text}
 
         @self.app.post("/api/apps", status_code=status.HTTP_201_CREATED)
-        def create_app(request: AppCreateRequest) -> Dict[str, Any]:
+        def create_app(request: AppCreateRequest) -> dict[str, Any]:
             self._check_writable()
             try:
                 config_data = self._parse_config(request.data, request.format)
@@ -215,14 +215,14 @@ class NachoOrchestrator:
             return {"message": "App created", "app": app.info}
 
         @self.app.get("/api/apps/{app_name}")
-        def get_app(app_name: str) -> Dict[str, Dict[str, Any]]:
+        def get_app(app_name: str) -> dict[str, dict[str, Any]]:
             return {"data": self._get_app(app_name).info}
 
         @self.app.put("/api/apps/{app_name}")
         def replace_app(
             app_name: str,
             request: AppReplaceRequest,
-        ) -> Dict[str, Any]:
+        ) -> dict[str, Any]:
             self._check_writable()
             try:
                 config_data = self._parse_config(request.data, request.format)
@@ -248,7 +248,7 @@ class NachoOrchestrator:
         def update_metadata(
             app_name: str,
             request: AppMetadataRequest,
-        ) -> Dict[str, Any]:
+        ) -> dict[str, Any]:
             self._check_writable()
             try:
                 app = self.manager.rename(
@@ -268,7 +268,7 @@ class NachoOrchestrator:
             return {"message": "App metadata updated", "app": app.info}
 
         @self.app.delete("/api/apps/{app_name}")
-        def delete_app(app_name: str) -> Dict[str, str]:
+        def delete_app(app_name: str) -> dict[str, str]:
             self._check_writable()
             if not self.manager.delete(app_name):
                 raise self._not_found(app_name) from None
@@ -288,7 +288,7 @@ class NachoOrchestrator:
         def replace_config(
             app_name: str,
             request: ConfigRequest,
-        ) -> Dict[str, Any]:
+        ) -> dict[str, Any]:
             self._check_writable()
             try:
                 config_data = self._parse_config(request.data, request.format)
@@ -312,14 +312,14 @@ class NachoOrchestrator:
             }
 
         @self.app.get("/api/apps/{app_name}/schema")
-        def get_schema(app_name: str) -> Dict[str, Any]:
+        def get_schema(app_name: str) -> dict[str, Any]:
             return {"data": self._get_app(app_name).snapshot()["schema"]}
 
         @self.app.put("/api/apps/{app_name}/schema")
         def replace_schema(
             app_name: str,
             request: SchemaUpdateRequest,
-        ) -> Dict[str, Any]:
+        ) -> dict[str, Any]:
             self._check_writable()
             try:
                 schema = self._parse_schema(request.schema_, request.schema_format)
@@ -363,7 +363,7 @@ class NachoOrchestrator:
             app_name: str,
             path: str,
             request: PathUpdateRequest,
-        ) -> Dict[str, Any]:
+        ) -> dict[str, Any]:
             self._check_writable()
             try:
                 value = self._convert_value(request.value, request.type)
@@ -398,8 +398,8 @@ class NachoOrchestrator:
         def delete_path(
             app_name: str,
             path: str,
-            revision: Optional[int] = None,
-        ) -> Dict[str, Any]:
+            revision: int | None = None,
+        ) -> dict[str, Any]:
             self._check_writable()
             try:
                 deleted = self.manager.delete_config_path(
@@ -424,14 +424,14 @@ class NachoOrchestrator:
             return {"message": f"Configuration path {path!r} deleted", "revision": app.revision}
 
         @self.app.get("/api/apps/{app_name}/history")
-        def list_history(app_name: str) -> Dict[str, Any]:
+        def list_history(app_name: str) -> dict[str, Any]:
             try:
                 return {"data": self.manager.list_history(app_name)}
             except KeyError:
                 raise self._not_found(app_name) from None
 
         @self.app.get("/api/apps/{app_name}/history/{revision}")
-        def get_history_snapshot(app_name: str, revision: int) -> Dict[str, Any]:
+        def get_history_snapshot(app_name: str, revision: int) -> dict[str, Any]:
             try:
                 snapshot = self.manager.get_history_snapshot(app_name, revision)
             except KeyError:
@@ -444,7 +444,7 @@ class NachoOrchestrator:
             return {"data": snapshot}
 
         @self.app.post("/api/apps/{app_name}/rollback")
-        def rollback(app_name: str, request: RollbackRequest) -> Dict[str, Any]:
+        def rollback(app_name: str, request: RollbackRequest) -> dict[str, Any]:
             self._check_writable()
             try:
                 app = self.manager.rollback(
@@ -469,7 +469,7 @@ class NachoOrchestrator:
             }
 
         @self.app.post("/api/apps/{app_name}/validate")
-        def validate_config(app_name: str, request: ConfigRequest) -> Dict[str, Any]:
+        def validate_config(app_name: str, request: ConfigRequest) -> dict[str, Any]:
             app = self._get_app(app_name)
             try:
                 config_data = self._parse_config(request.data, request.format)
@@ -504,7 +504,7 @@ class NachoOrchestrator:
             finally:
                 app.hub.disconnect(websocket)
 
-    def _parse_config(self, data: Any, fmt: str) -> Dict[str, Any]:
+    def _parse_config(self, data: Any, fmt: str) -> dict[str, Any]:
         if isinstance(data, dict):
             return data
         if isinstance(data, str) and len(data) > _MAX_PAYLOAD_BYTES:
@@ -519,7 +519,7 @@ class NachoOrchestrator:
             raise InvalidConfigDataError("Configuration payload must decode to an object")
         return parsed
 
-    def _parse_schema(self, data: Optional[Any], fmt: str) -> Optional[Dict[str, Any]]:
+    def _parse_schema(self, data: Any | None, fmt: str) -> dict[str, Any] | None:
         if data is None:
             return None
         parsed = self._parse_config(data, fmt)
@@ -589,7 +589,7 @@ class NachoOrchestrator:
         response.headers["X-Nacho-Revision"] = revision
         response.headers["X-Nacho-Generation"] = self.manager.generation
 
-    def _not_modified(self, request: Request, revision: int) -> Optional[Response]:
+    def _not_modified(self, request: Request, revision: int) -> Response | None:
         """304 response when If-None-Match already names the current revision.
 
         Lets pollers re-check cheaply: the config body is only sent when the
