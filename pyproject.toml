@@ -70,6 +70,10 @@ dev = [
 
 lint = [
     "ruff>=0.15.0",
+    "mypy>=1.14.0",
+    "types-pyyaml",
+    "types-requests",
+    "types-jsonschema",
 ]
 
 # Browser-driven UI tests (pytest -m ui); needs `playwright install chromium`
@@ -112,6 +116,14 @@ select = ["E", "F", "W", "I", "B", "UP"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B017"]
 
+
+[tool.mypy]
+python_version = "3.11"
+files = ["nacho"]
+
+[[tool.mypy.overrides]]
+module = ["websocket", "tomli_w"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -59,7 +59,7 @@ class AuthGuard:
 
     def verify_token(self, token: str | None) -> bool:
         """True when *token* carries the API key (with or without "Bearer ")."""
-        if not self.enabled:
+        if not self.api_key:
             return True
         if not token:
             return False

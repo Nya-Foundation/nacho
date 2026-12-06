@@ -48,7 +48,7 @@ def banner() -> str:
     return f"{BANNER}  Lightweight, self-hosted dynamic configuration  ·  v{__version__}\n"
 
 
-BUILT_IN_TEMPLATES = {
+BUILT_IN_TEMPLATES: dict[str, dict[str, Any]] = {
     "empty": {},
     "web-app": {
         "app": {"name": "web-app", "version": "1.0.0", "port": 3000},
@@ -116,7 +116,7 @@ def build_client(args: argparse.Namespace, app_name: str | None = None) -> "Nach
 
     return NachoClient(
         args.remote,
-        app_name=app_name or getattr(args, "app_name", "default"),
+        app_name=app_name or getattr(args, "app_name", None) or "default",
         api_key=args.api_key,
     )
 

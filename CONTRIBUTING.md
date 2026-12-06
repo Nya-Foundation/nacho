@@ -64,6 +64,7 @@ Formatting and linting are enforced by [ruff](https://docs.astral.sh/ruff/)
 ```bash
 uvx ruff format .
 uvx ruff check .
+uv run mypy
 ```
 
 CI checks formatting on every pull request. Beyond formatting, match the

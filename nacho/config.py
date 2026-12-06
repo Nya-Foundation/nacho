@@ -573,7 +573,6 @@ class _TransactionContext:
         self._txn = Transaction(self._config)
         return self._txn
 
-    def __exit__(self, exc_type: Any, *_: Any) -> bool:
+    def __exit__(self, exc_type: Any, *_: Any) -> None:
         if exc_type is None:
             self._txn.commit()
-        return False  # never suppress exceptions

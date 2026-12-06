@@ -24,7 +24,7 @@ else:
     HAS_REMOTE_DEPS = True
     # Keep this outside the dependency probe: an ImportError inside our own
     # implementation is a real defect and must not be hidden as a missing extra.
-    from .remote import RemoteStorageBackend
+    from .remote import RemoteStorageBackend  # type: ignore[assignment]
 
 
 __all__ = [

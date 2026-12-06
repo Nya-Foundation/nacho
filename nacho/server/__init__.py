@@ -18,7 +18,7 @@ if HAS_SERVER_DEPS:
     from .app import NachoOrchestrator
 else:  # pragma: no cover - optional 'server' extra not installed
     # Define a placeholder class that raises ImportError when instantiated
-    class NachoOrchestrator:
+    class NachoOrchestrator:  # type: ignore[no-redef]
         """Placeholder class for NachoOrchestrator.
 
         This raises an informative error when server features are used without

@@ -242,19 +242,16 @@ class EventPipeline:
         path_pattern: str | None = None,
         priority: int = 100,
     ) -> EventHandler:
-        if isinstance(event_types, EventType):
-            event_types = {event_types}
-        else:
-            event_types = set(event_types)
+        types = {event_types} if isinstance(event_types, EventType) else set(event_types)
 
-        handler = EventHandler(callback, event_types, path_pattern, priority)
+        handler = EventHandler(callback, types, path_pattern, priority)
         with self._lock:
             self._handlers.append(handler)
             self._handlers.sort(key=lambda h: h.priority)
         logger.debug(
             "Registered handler %r for %s%s",
             getattr(callback, "__name__", repr(callback)),
-            [e.value for e in event_types],
+            [e.value for e in types],
             f" on {path_pattern!r}" if path_pattern is not None else "",
         )
         return handler

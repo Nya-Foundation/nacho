@@ -30,3 +30,8 @@ jobs:
 
       - name: Lint (ruff check)
         run: uvx ruff check .
+
+      - name: Type check (mypy)
+        run: |
+          uv sync --frozen --all-extras
+          uv run mypy

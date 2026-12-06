@@ -9,7 +9,7 @@ import logging
 import os
 import threading
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Callable, Coroutine, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -107,7 +107,7 @@ class WebSocketHub:
                 self.logger.warning("WebSocket send failed for %s: %s", self.app_name, result)
                 self.disconnect(websocket)
 
-    def schedule(self, callback: Callable[[], Awaitable[None]]) -> None:
+    def schedule(self, callback: Callable[[], Coroutine[Any, Any, None]]) -> None:
         """Schedule async WebSocket work on the connection loop when clients exist."""
         with self._lock:
             loop = self._loop
