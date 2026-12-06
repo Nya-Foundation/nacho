@@ -56,6 +56,13 @@ Nacho は Python 向けのセルフホスト型設定サービスです。Nacho 
 | マルチフォーマット | JSON、YAML、TOML は API ペイロード、保存ファイル、UI エディタの間で相互に交換可能です。 |
 | スタンドアロンモード | サーバーなしで、Nacho を通常の設定ライブラリとして使用できます。 |
 
+## プロジェクトの状況
+
+Nacho は機能的に完成しており、現在はメンテナンスモードです。バグ修正、
+セキュリティ修正、依存関係の更新のみを行い、新機能の追加は予定していません。
+公開 API（`Nacho` クラス、ストレージバックエンド、REST API、CLI）は
+セマンティックバージョニングに従い、安定しています。
+
 ## インストール
 
 Nacho はオプションの extras によってコア依存関係を小さく保っています:
@@ -565,6 +572,19 @@ errors = config.validate()
 
 # 任意の dict をスキーマに対して検証する
 errors = config.check({"database": {"host": "localhost", "port": 80}})
+```
+
+フィールド間の関係など、JSON Schema では表現できないルールには `validator`
+を渡します。スキーマ検証の後、サーバーや管理 UI 経由の書き込みを含む
+すべての候補設定に対して実行されます。
+
+```python
+def ports_must_differ(data):
+    if data["http"]["port"] == data["admin"]["port"]:
+        raise ValidationError(["http.port and admin.port must differ"])
+
+
+config = Nacho("config.yaml", schema="schema.json", validator=ports_must_differ)
 ```
 
 ## スタンドアロンでの利用

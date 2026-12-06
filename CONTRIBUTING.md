@@ -4,6 +4,13 @@ Thank you for considering a contribution. This document describes how the
 project is developed, tested, and released, so your pull request lands
 smoothly.
 
+## Scope
+
+Nacho is feature-complete and in maintenance mode. Bug fixes, security
+fixes, dependency updates, and documentation improvements are welcome.
+Please open an issue before starting on a new feature: it will usually be
+declined so the project stays small enough to keep maintained.
+
 ## Code of conduct
 
 Be respectful and constructive. Assume good intent, consider differing

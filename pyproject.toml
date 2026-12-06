@@ -16,7 +16,7 @@ authors = [
     {name = "Nya Foundation Team (k3scat)", email = "k3scat@github.com"},
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",

@@ -56,6 +56,13 @@ standalone against a local file or an in-memory dict.
 | Multi-format | JSON, YAML, and TOML are interchangeable across API payloads, stored files, and the UI editor. |
 | Standalone mode | Use Nacho as a plain configuration library with no server at all. |
 
+## Project status
+
+Nacho is feature-complete and in maintenance mode. It receives bug fixes,
+security fixes, and dependency updates; new features are not planned. The
+public API (the `Nacho` class, the storage backends, the REST API, and the
+CLI) is stable under semantic versioning.
+
 ## Installation
 
 Nacho keeps its core dependency footprint small through optional extras:

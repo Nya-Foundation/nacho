@@ -51,6 +51,10 @@ Nacho 是一个可自托管的 Python 配置服务。运行一个 Nacho 服务�
 | 多格式支持 | JSON、YAML 和 TOML 在 API 载荷、存储文件和 UI 编辑器之间可以互换。 |
 | 独立模式 | 完全不依赖服务器，将 Nacho 用作普通的配置库。 |
 
+## 项目状态
+
+Nacho 的功能已经完备，目前处于维护模式：只接受缺陷修复、安全修复和依赖更新，不再计划新增功能。公共 API（`Nacho` 类、存储后端、REST API 和命令行）遵循语义化版本，保持稳定。
+
 ## 安装
 
 Nacho 通过可选的 extras 保持核心依赖足够精简：
@@ -462,6 +466,17 @@ errors = config.validate()
 
 # 按模式校验任意字典
 errors = config.check({"database": {"host": "localhost", "port": 80}})
+```
+
+对于 JSON Schema 无法表达的规则（例如字段之间的关系），可以传入 `validator`。它会在模式校验之后对每一份候选配置运行，包括通过服务器和管理界面发起的写入：
+
+```python
+def ports_must_differ(data):
+    if data["http"]["port"] == data["admin"]["port"]:
+        raise ValidationError(["http.port and admin.port must differ"])
+
+
+config = Nacho("config.yaml", schema="schema.json", validator=ports_must_differ)
 ```
 
 ## 独立使用
