@@ -89,13 +89,14 @@ config = Nacho(
         url="http://127.0.0.1:8000",
         app_name="my-service",
         api_key="secure-key",
-        watch=True,            # 通过 WebSocket 接收实时更新
+        watch=True,  # 通过 WebSocket 接收实时更新
     ),
     events=True,
 )
 
 # 像读取本地字典一样读取配置
 port = config.get_int("server.port", default=8000)
+
 
 # 服务器端的值一旦被修改，立即作出响应
 @config.on_change("features.*")
@@ -154,7 +155,7 @@ orchestrator = NachoOrchestrator(
     cors_origins=["https://admin.example.com"],
 )
 
-app.mount("/config", orchestrator.app)   # 配置 API 位于 /config 之下
+app.mount("/config", orchestrator.app)  # 配置 API 位于 /config 之下
 ```
 
 不挂载时，可直接通过 `orchestrator.run(host="127.0.0.1", port=8000)` 运行。
@@ -346,12 +347,13 @@ storage = RemoteStorageBackend(
     url="https://config-server.example.com",
     app_name="my-service",
     api_key="secure-key",
-    watch=True,               # 选择启用 WebSocket 更新
+    watch=True,  # 选择启用 WebSocket 更新
 )
 
 config = Nacho(storage=storage, events=True)
 
 host = config.get("database.host")
+
 
 @config.on_change("features.*")
 def on_feature_change(path, new_value, **kwargs):
@@ -368,7 +370,7 @@ from nacho import ConflictError
 try:
     config.save()
 except ConflictError:
-    config.load()          # 获取并发的变更
+    config.load()  # 获取并发的变更
     config.set("my.key", value)
     config.save()
 ```
@@ -386,24 +388,28 @@ from nacho import Nacho, EventType
 
 config = Nacho("config.yaml", events=True)
 
+
 # "database" 下任意键发生变更时触发
 @config.on_change("database.*")
 def on_db_change(path, old_value, new_value, **kwargs):
     print(f"database key changed: {path}")
+
 
 # 每次写操作触发一次（聚合事件）
 @config.on_change("@global")
 def on_any_change(**kwargs):
     print("config was modified")
 
+
 # "cache" 下发生 CREATE 或 UPDATE 事件时触发
 @config.on_event([EventType.CREATE, EventType.UPDATE], path_pattern="cache.*")
 def on_cache_change(event_type, path, new_value, **kwargs):
     print(f"{event_type.name} {path} = {new_value}")
 
+
 config.set("database.host", "new-host")  # on_db_change, on_any_change
-config.set("cache.ttl", 600)             # on_cache_change (CREATE)
-config.set("cache.ttl", 300)             # on_cache_change (UPDATE)
+config.set("cache.ttl", 600)  # on_cache_change (CREATE)
+config.set("cache.ttl", 300)  # on_cache_change (UPDATE)
 ```
 
 路径模式参考：
@@ -449,7 +455,7 @@ config = Nacho("config.yaml", schema="schema.json")
 try:
     config.set("database.port", "not-a-number")
 except ValidationError as e:
-    print(e.errors)                 # 违规信息字符串列表
+    print(e.errors)  # 违规信息字符串列表
 
 # 检查当前配置而不执行写入
 errors = config.validate()
@@ -468,21 +474,21 @@ Nacho 不强制要求服务器。将它指向一个本地文件，或直接交�
 from nacho import Nacho
 
 config = Nacho({"database": {"host": "127.0.0.1", "port": 5432}})  # 内存模式
-config = Nacho("config.yaml")                                      # 文件模式
+config = Nacho("config.yaml")  # 文件模式
 
 # 带合理类型转换的类型化读取
-host    = config.get("database.host")
-port    = config.get_int("database.port")
-debug   = config.get_bool("app.debug")
-tags    = config.get_list("app.tags")
+host = config.get("database.host")
+port = config.get_int("database.port")
+debug = config.get_bool("app.debug")
+tags = config.get_list("app.tags")
 options = config.get_dict("app.options")
 
-config.update({"logging": {"level": "DEBUG"}})   # 深度合并
+config.update({"logging": {"level": "DEBUG"}})  # 深度合并
 config.replace({"database": {"host": "prod-db", "port": 5432}})
 config.delete("legacy.setting")
-config.load()                                    # 从存储重新加载
-config.save()                                    # 持久化到存储
-print(config.json())                             # 导出为 JSON 字符串
+config.load()  # 从存储重新加载
+config.save()  # 持久化到存储
+print(config.json())  # 导出为 JSON 字符串
 ```
 
 ### 事务
@@ -510,8 +516,8 @@ export MYAPP_FEATURES_ENABLED=true
 ```python
 config = Nacho("config.yaml", env_prefix="MYAPP")
 
-config.get("database.host")          # "prod-db.example.com"
-config.get_int("database.port")      # 5433
+config.get("database.host")  # "prod-db.example.com"
+config.get_int("database.port")  # 5433
 config.get_bool("features.enabled")  # True
 ```
 

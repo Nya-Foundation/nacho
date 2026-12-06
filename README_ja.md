@@ -96,13 +96,14 @@ config = Nacho(
         url="http://127.0.0.1:8000",
         app_name="my-service",
         api_key="secure-key",
-        watch=True,            # WebSocket 経由でライブ更新を受信する
+        watch=True,  # WebSocket 経由でライブ更新を受信する
     ),
     events=True,
 )
 
 # ローカルの dict とまったく同じように設定を読み取る
 port = config.get_int("server.port", default=8000)
+
 
 # サーバー上で誰かが値を変更した瞬間に反応する
 @config.on_change("features.*")
@@ -173,7 +174,7 @@ orchestrator = NachoOrchestrator(
     cors_origins=["https://admin.example.com"],
 )
 
-app.mount("/config", orchestrator.app)   # /config 配下に設定 API をマウント
+app.mount("/config", orchestrator.app)  # /config 配下に設定 API をマウント
 ```
 
 マウントしない場合は、`orchestrator.run(host="127.0.0.1", port=8000)` で
@@ -424,12 +425,13 @@ storage = RemoteStorageBackend(
     url="https://config-server.example.com",
     app_name="my-service",
     api_key="secure-key",
-    watch=True,               # WebSocket 更新をオプトインする
+    watch=True,  # WebSocket 更新をオプトインする
 )
 
 config = Nacho(storage=storage, events=True)
 
 host = config.get("database.host")
+
 
 @config.on_change("features.*")
 def on_feature_change(path, new_value, **kwargs):
@@ -454,7 +456,7 @@ from nacho import ConflictError
 try:
     config.save()
 except ConflictError:
-    config.load()          # 並行して行われた変更を取り込む
+    config.load()  # 並行して行われた変更を取り込む
     config.set("my.key", value)
     config.save()
 ```
@@ -482,24 +484,28 @@ from nacho import Nacho, EventType
 
 config = Nacho("config.yaml", events=True)
 
+
 # "database" 配下のキーへの任意の変更で発火する
 @config.on_change("database.*")
 def on_db_change(path, old_value, new_value, **kwargs):
     print(f"database key changed: {path}")
+
 
 # 書き込み操作ごとに 1 回発火する（集約イベント）
 @config.on_change("@global")
 def on_any_change(**kwargs):
     print("config was modified")
 
+
 # "cache" 配下の CREATE または UPDATE イベントで発火する
 @config.on_event([EventType.CREATE, EventType.UPDATE], path_pattern="cache.*")
 def on_cache_change(event_type, path, new_value, **kwargs):
     print(f"{event_type.name} {path} = {new_value}")
 
+
 config.set("database.host", "new-host")  # on_db_change, on_any_change
-config.set("cache.ttl", 600)             # on_cache_change (CREATE)
-config.set("cache.ttl", 300)             # on_cache_change (UPDATE)
+config.set("cache.ttl", 600)  # on_cache_change (CREATE)
+config.set("cache.ttl", 300)  # on_cache_change (UPDATE)
 ```
 
 パスパターンのリファレンス:
@@ -552,7 +558,7 @@ config = Nacho("config.yaml", schema="schema.json")
 try:
     config.set("database.port", "not-a-number")
 except ValidationError as e:
-    print(e.errors)                 # 違反内容の文字列リスト
+    print(e.errors)  # 違反内容の文字列リスト
 
 # 書き込みを行わずに現在の設定を検査する
 errors = config.validate()
@@ -575,21 +581,21 @@ dict を渡すだけで、スクリプト、テスト、シングルプロセス
 from nacho import Nacho
 
 config = Nacho({"database": {"host": "127.0.0.1", "port": 5432}})  # インメモリ
-config = Nacho("config.yaml")                                      # ファイルバックエンド
+config = Nacho("config.yaml")  # ファイルバックエンド
 
 # 妥当な型変換を伴う型付き読み取り
-host    = config.get("database.host")
-port    = config.get_int("database.port")
-debug   = config.get_bool("app.debug")
-tags    = config.get_list("app.tags")
+host = config.get("database.host")
+port = config.get_int("database.port")
+debug = config.get_bool("app.debug")
+tags = config.get_list("app.tags")
 options = config.get_dict("app.options")
 
-config.update({"logging": {"level": "DEBUG"}})   # ディープマージ
+config.update({"logging": {"level": "DEBUG"}})  # ディープマージ
 config.replace({"database": {"host": "prod-db", "port": 5432}})
 config.delete("legacy.setting")
-config.load()                                    # ストレージから再読み込み
-config.save()                                    # ストレージへ永続化
-print(config.json())                             # JSON 文字列としてエクスポート
+config.load()  # ストレージから再読み込み
+config.save()  # ストレージへ永続化
+print(config.json())  # JSON 文字列としてエクスポート
 ```
 
 ### トランザクション
@@ -623,8 +629,8 @@ export MYAPP_FEATURES_ENABLED=true
 ```python
 config = Nacho("config.yaml", env_prefix="MYAPP")
 
-config.get("database.host")          # "prod-db.example.com"
-config.get_int("database.port")      # 5433
+config.get("database.host")  # "prod-db.example.com"
+config.get_int("database.port")  # 5433
 config.get_bool("features.enabled")  # True
 ```
 

@@ -96,13 +96,14 @@ config = Nacho(
         url="http://127.0.0.1:8000",
         app_name="my-service",
         api_key="secure-key",
-        watch=True,            # receive live updates over WebSocket
+        watch=True,  # receive live updates over WebSocket
     ),
     events=True,
 )
 
 # Read configuration exactly like a local dict
 port = config.get_int("server.port", default=8000)
+
 
 # React the instant someone changes it on the server
 @config.on_change("features.*")
@@ -173,7 +174,7 @@ orchestrator = NachoOrchestrator(
     cors_origins=["https://admin.example.com"],
 )
 
-app.mount("/config", orchestrator.app)   # configuration API under /config
+app.mount("/config", orchestrator.app)  # configuration API under /config
 ```
 
 Run it directly with `orchestrator.run(host="127.0.0.1", port=8000)` when it
@@ -420,12 +421,13 @@ storage = RemoteStorageBackend(
     url="https://config-server.example.com",
     app_name="my-service",
     api_key="secure-key",
-    watch=True,               # opt in to WebSocket updates
+    watch=True,  # opt in to WebSocket updates
 )
 
 config = Nacho(storage=storage, events=True)
 
 host = config.get("database.host")
+
 
 @config.on_change("features.*")
 def on_feature_change(path, new_value, **kwargs):
@@ -449,7 +451,7 @@ from nacho import ConflictError
 try:
     config.save()
 except ConflictError:
-    config.load()          # pick up the concurrent change
+    config.load()  # pick up the concurrent change
     config.set("my.key", value)
     config.save()
 ```
@@ -478,24 +480,28 @@ from nacho import Nacho, EventType
 
 config = Nacho("config.yaml", events=True)
 
+
 # Fires for any change to a key under "database"
 @config.on_change("database.*")
 def on_db_change(path, old_value, new_value, **kwargs):
     print(f"database key changed: {path}")
+
 
 # Fires once per write operation (aggregate event)
 @config.on_change("@global")
 def on_any_change(**kwargs):
     print("config was modified")
 
+
 # Fires for CREATE or UPDATE events under "cache"
 @config.on_event([EventType.CREATE, EventType.UPDATE], path_pattern="cache.*")
 def on_cache_change(event_type, path, new_value, **kwargs):
     print(f"{event_type.name} {path} = {new_value}")
 
+
 config.set("database.host", "new-host")  # on_db_change, on_any_change
-config.set("cache.ttl", 600)             # on_cache_change (CREATE)
-config.set("cache.ttl", 300)             # on_cache_change (UPDATE)
+config.set("cache.ttl", 600)  # on_cache_change (CREATE)
+config.set("cache.ttl", 300)  # on_cache_change (UPDATE)
 ```
 
 Path pattern reference:
@@ -547,7 +553,7 @@ config = Nacho("config.yaml", schema="schema.json")
 try:
     config.set("database.port", "not-a-number")
 except ValidationError as e:
-    print(e.errors)                 # list of violation strings
+    print(e.errors)  # list of violation strings
 
 # Inspect the current config without writing
 errors = config.validate()
@@ -569,21 +575,21 @@ with a file, a dict, or a remote server behind it.
 from nacho import Nacho
 
 config = Nacho({"database": {"host": "127.0.0.1", "port": 5432}})  # in-memory
-config = Nacho("config.yaml")                                      # file-backed
+config = Nacho("config.yaml")  # file-backed
 
 # Typed reads with sensible coercion
-host    = config.get("database.host")
-port    = config.get_int("database.port")
-debug   = config.get_bool("app.debug")
-tags    = config.get_list("app.tags")
+host = config.get("database.host")
+port = config.get_int("database.port")
+debug = config.get_bool("app.debug")
+tags = config.get_list("app.tags")
 options = config.get_dict("app.options")
 
-config.update({"logging": {"level": "DEBUG"}})   # deep-merge
+config.update({"logging": {"level": "DEBUG"}})  # deep-merge
 config.replace({"database": {"host": "prod-db", "port": 5432}})
 config.delete("legacy.setting")
-config.load()                                    # reload from storage
-config.save()                                    # persist to storage
-print(config.json())                             # export as a JSON string
+config.load()  # reload from storage
+config.save()  # persist to storage
+print(config.json())  # export as a JSON string
 ```
 
 ### Transactions
@@ -616,8 +622,8 @@ export MYAPP_FEATURES_ENABLED=true
 ```python
 config = Nacho("config.yaml", env_prefix="MYAPP")
 
-config.get("database.host")          # "prod-db.example.com"
-config.get_int("database.port")      # 5433
+config.get("database.host")  # "prod-db.example.com"
+config.get_int("database.port")  # 5433
 config.get_bool("features.enabled")  # True
 ```
 
