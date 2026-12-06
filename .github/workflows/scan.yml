@@ -32,7 +32,7 @@ jobs:
         # This action scans dependency manifest files for known vulnerabilities
         # using the GitHub Advisory Database and can check for license compliance.
         # See: https://github.com/actions/dependency-review-action
-        uses: actions/dependency-review-action@v5
+        uses: actions/dependency-review-action@v5.0.1
         with:
           # Scan for vulnerabilities reported in the GitHub Advisory Database
           vulnerability-check: true

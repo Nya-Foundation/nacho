@@ -45,7 +45,7 @@ jobs:
       # fetch-depth: 0 # Usually not needed for tests unless testing git history itself
 
     - name: Set up uv with Python ${{ matrix.python-version }}
-      uses: astral-sh/setup-uv@v10
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         version: "0.13.9"
         python-version: ${{ matrix.python-version }}
@@ -83,7 +83,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up uv
-      uses: astral-sh/setup-uv@v10
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         version: "0.13.9"
         python-version: ${{ matrix.python-version }}
@@ -103,7 +103,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up uv
-      uses: astral-sh/setup-uv@v10
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         version: "0.13.9"
         python-version: '3.13'
@@ -141,7 +141,7 @@ jobs:
 
     - name: Set up uv
       if: steps.changes.outputs.docker == 'true'
-      uses: astral-sh/setup-uv@v10
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         version: "0.13.9"
         python-version: '3.13'
