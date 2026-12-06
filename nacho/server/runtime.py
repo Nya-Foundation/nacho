@@ -244,6 +244,9 @@ class HistoryStore:
         validate_app_name(name)
         return safe_child_path(self.dir, name)  # type: ignore[arg-type]
 
+    def _snapshot_path(self, name: str, revision: int) -> Path:
+        return safe_child_path(self._app_dir(name), f"{revision:08d}.json")
+
     def record(self, snapshot: dict[str, Any], *, prune: bool = True) -> None:
         """Store *snapshot* under its revision and prune beyond the limit."""
         if not self.enabled:
@@ -259,7 +262,7 @@ class HistoryStore:
         app_dir = self._app_dir(name)
         if not app_dir.exists():
             app_dir.mkdir(parents=True, mode=0o700)
-        save_file(app_dir / f"{revision:08d}.json", snapshot, file_mode=0o600)
+        save_file(self._snapshot_path(name, revision), snapshot, file_mode=0o600)
         if prune:
             self.prune(name)
 
@@ -294,7 +297,7 @@ class HistoryStore:
         if self.dir is None:
             snapshot = self._mem.get(name, {}).get(revision)
             return copy.deepcopy(snapshot) if snapshot else None
-        path = self._app_dir(name) / f"{revision:08d}.json"
+        path = self._snapshot_path(name, revision)
         if not path.exists():
             return None
         return load_file(path) or None
@@ -306,7 +309,7 @@ class HistoryStore:
             if revisions is not None:
                 revisions.pop(revision, None)
             return
-        (self._app_dir(name) / f"{revision:08d}.json").unlink(missing_ok=True)
+        self._snapshot_path(name, revision).unlink(missing_ok=True)
 
     def delete(self, name: str) -> None:
         self._mem.pop(name, None)
