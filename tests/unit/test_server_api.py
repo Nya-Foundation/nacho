@@ -1069,3 +1069,21 @@ def test_oversized_encoded_payload_is_rejected():
         )
         assert response.status_code == 400
         assert "MiB" in response.json()["detail"]
+
+
+def test_custom_validator_rejects_writes_and_reports_through_validate():
+    def needs_owner(data):
+        if "owner" not in data:
+            raise ValueError("owner is required")
+
+    config = Nacho({"owner": "ops"}, events=True, validator=needs_owner)
+    orchestrator = NachoOrchestrator(apps={"svc": config})
+
+    with TestClient(orchestrator.app) as client:
+        rejected = client.put("/api/apps/svc/config", json={"data": {"port": 1}})
+        checked = client.post("/api/apps/svc/validate", json={"data": {"port": 1}}).json()
+
+        assert rejected.status_code == 400
+        assert "owner is required" in rejected.json()["detail"]
+        assert checked["valid"] is False and checked["errors"] == ["owner is required"]
+        assert config.get_all() == {"owner": "ops"}

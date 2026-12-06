@@ -19,7 +19,7 @@ from .event import (
     on_change,
     on_event,
 )
-from .schema import SchemaValidator
+from .schema import SchemaValidator, ValidationError
 from .storage.base import StorageBackend, StorageError
 from .storage.file import FileStorageBackend
 from .utils.path import deep_merge, delete_nested_value, get_nested_value, set_nested_value
@@ -57,7 +57,14 @@ class Nacho:
         read_only: bool = False,
         events: bool = False,
         allow_empty_on_load_error: bool = False,
+        validator: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
+        """
+        Args:
+            validator: Extra check run on every candidate config after the
+                schema check, for rules a JSON Schema cannot express. Raise
+                ``ValidationError`` (or any ``ValueError``) to refuse it.
+        """
         self._lock = threading.RLock()
         # Acquired before _lock is released on a write, so events are always
         # dispatched in the order the state swaps happened (and saves persist
@@ -70,6 +77,7 @@ class Nacho:
         self._pipeline = EventPipeline()
 
         self._validator: SchemaValidator | None = self._init_validator(schema)
+        self._custom_validator = validator
         self._env: EnvOverrideHandler | None = self._init_env(
             env_prefix, env_delimiter, env_include, env_exclude
         )
@@ -265,48 +273,22 @@ class Nacho:
         Raises PermissionError when the instance is read-only.
         """
         self._check_writable()
-        with self._lock:
-            candidate_stored = copy.deepcopy(self._stored_data)
-            if not set_nested_value(candidate_stored, key, value):
-                return False
-            candidate = self._effective_from_stored(candidate_stored)
-            self._validate(candidate)
-            old = self._data
-            if self._env is not None and candidate == old:
-                logger.warning(
-                    "set(%r): stored value updated, but the effective value is "
-                    "unchanged because an environment override masks it",
-                    key,
-                )
-            self._stored_data = candidate_stored
-            self._data = candidate
-            self._emit_lock.acquire()
-        try:
-            self._emit(old, candidate)
-        finally:
-            self._emit_lock.release()
-        return True
+
+        def build() -> dict[str, Any] | None:
+            stored = copy.deepcopy(self._stored_data)
+            return stored if set_nested_value(stored, key, value) else None
+
+        return self._commit(build)
 
     def delete(self, key: str) -> bool:
         """Remove *key* from the config.  Returns True if the key existed."""
         self._check_writable()
-        with self._lock:
-            _MISSING = object()
-            if get_nested_value(self._stored_data, key, _MISSING) is _MISSING:
-                return False
-            old = self._data
-            candidate_stored = copy.deepcopy(self._stored_data)
-            delete_nested_value(candidate_stored, key)
-            candidate = self._effective_from_stored(candidate_stored)
-            self._validate(candidate)
-            self._stored_data = candidate_stored
-            self._data = candidate
-            self._emit_lock.acquire()
-        try:
-            self._emit(old, candidate)
-        finally:
-            self._emit_lock.release()
-        return True
+
+        def build() -> dict[str, Any] | None:
+            stored = copy.deepcopy(self._stored_data)
+            return stored if delete_nested_value(stored, key)[0] else None
+
+        return self._commit(build)
 
     def update(self, data: dict[str, Any]) -> bool:
         """Deep-merge *data* into the current config.
@@ -316,21 +298,7 @@ class Nacho:
         self._check_writable()
         if not data:
             return False
-        with self._lock:
-            candidate_stored = deep_merge(data, self._stored_data)
-            candidate = self._effective_from_stored(candidate_stored)
-            if candidate_stored == self._stored_data and candidate == self._data:
-                return False
-            self._validate(candidate)
-            old = self._data
-            self._stored_data = candidate_stored
-            self._data = candidate
-            self._emit_lock.acquire()
-        try:
-            self._emit(old, candidate)
-        finally:
-            self._emit_lock.release()
-        return True
+        return self._commit(lambda: deep_merge(data, self._stored_data))
 
     def replace(
         self,
@@ -351,22 +319,41 @@ class Nacho:
         if not isinstance(data, dict):
             raise TypeError(f"replace() expects a dict, got {type(data).__name__!r}")
         if schema is _UNCHANGED:
-            validator = self._validator
-        else:
-            validator = self._init_validator(schema)  # type: ignore[arg-type]
+            return self._commit(lambda: copy.deepcopy(data))
+        validator = self._init_validator(schema)  # type: ignore[arg-type]
+        return self._commit(lambda: copy.deepcopy(data), new_schema=True, validator=validator)
 
+    def _commit(
+        self,
+        build: Callable[[], dict[str, Any] | None],
+        *,
+        new_schema: bool = False,
+        validator: SchemaValidator | None = None,
+    ) -> bool:
+        """Validate and swap in the stored config *build* returns, then emit.
+
+        *build* runs under the write lock and returns the new stored config,
+        or None when there is nothing to do. With *new_schema*, *validator*
+        replaces the schema validator as part of the same swap. Returns True
+        when the stored config, the effective config, or the schema changed.
+        """
         with self._lock:
-            candidate_stored = copy.deepcopy(data)
-            candidate = self._effective_from_stored(candidate_stored)
-            self._validate_with(candidate, validator)
-            schema_changed = schema is not _UNCHANGED
-            if (
-                candidate_stored == self._stored_data
-                and candidate == self._data
-                and not schema_changed
-            ):
+            candidate_stored = build()
+            if candidate_stored is None:
                 return False
+            candidate = self._effective_from_stored(candidate_stored)
             old = self._data
+            stored_changed = candidate_stored != self._stored_data
+            if not stored_changed and candidate == old and not new_schema:
+                return False
+            if not new_schema:
+                validator = self._validator
+            self._validate_with(candidate, validator)
+            if stored_changed and candidate == old:
+                logger.warning(
+                    "Stored config updated, but the effective config is unchanged "
+                    "because an environment override masks the change"
+                )
             self._validator = validator
             self._stored_data = candidate_stored
             self._data = candidate
@@ -444,11 +431,9 @@ class Nacho:
         Does not raise — use this when you want to inspect errors without
         catching an exception.
         """
-        if self._validator is None:
-            return []
         with self._lock:
             data = copy.deepcopy(self._data)
-        return self._validator.check(data)
+        return self.check(data)
 
     @property
     def schema(self) -> dict[str, Any] | None:
@@ -509,10 +494,12 @@ class Nacho:
     # ------------------------------------------------------------------
 
     def check(self, data: dict[str, Any]) -> list[str]:
-        """Return schema violation strings for *data* without applying it."""
-        if self._validator is None:
-            return []
-        return self._validator.check(data)
+        """Return violation strings for *data* without applying it."""
+        try:
+            self._validate(data)
+        except ValidationError as exc:
+            return exc.errors
+        return []
 
     # ------------------------------------------------------------------
     # json helper
@@ -542,6 +529,13 @@ class Nacho:
     ) -> None:
         if validator is not None:
             validator.validate(data)  # raises ValidationError
+        if self._custom_validator is not None:
+            try:
+                self._custom_validator(data)
+            except ValidationError:
+                raise
+            except ValueError as exc:
+                raise ValidationError([str(exc)]) from exc
 
     def _emit(self, old: dict[str, Any], new: dict[str, Any]) -> None:
         """Diff *old* → *new* and dispatch events.

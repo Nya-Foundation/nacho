@@ -562,6 +562,19 @@ errors = config.validate()
 errors = config.check({"database": {"host": "localhost", "port": 80}})
 ```
 
+For rules a JSON Schema cannot express, such as relationships between
+fields, pass a `validator`. It runs after the schema check on every candidate
+config, including writes made through the server and the management UI:
+
+```python
+def ports_must_differ(data):
+    if data["http"]["port"] == data["admin"]["port"]:
+        raise ValidationError(["http.port and admin.port must differ"])
+
+
+config = Nacho("config.yaml", schema="schema.json", validator=ports_must_differ)
+```
+
 ## Standalone usage
 
 Nacho does not require a server. Point it at a local file, or hand it a plain
