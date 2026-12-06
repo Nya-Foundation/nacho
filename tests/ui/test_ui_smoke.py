@@ -13,7 +13,11 @@ import urllib.error
 import urllib.request
 
 import pytest
-from playwright.sync_api import expect, sync_playwright
+
+# Collected by a plain `pytest` run too, where the uitest extra may be absent.
+pytest.importorskip("playwright")
+
+from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
 # Generous polling window: these tests exercise WS round trips and a real
 # server subprocess, so never rely on tight timing.

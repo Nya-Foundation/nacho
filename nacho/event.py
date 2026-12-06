@@ -15,9 +15,10 @@ import copy
 import inspect
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Set, Union
+from typing import Any
 
 from .utils.path import (
     deep_merge,
@@ -31,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 # Strong references to in-flight handler tasks — the event loop only keeps
 # weak ones, so without this a task can be garbage-collected mid-flight.
-_background_tasks: Set[asyncio.Task] = set()
+_background_tasks: set[asyncio.Task] = set()
 
 
 def _log_task_result(task: asyncio.Task) -> None:
@@ -64,12 +65,12 @@ class EventType(Enum):
 @dataclass(frozen=True)
 class Change:
     type: EventType
-    path: Optional[str]  # None → global (aggregate) event
+    path: str | None  # None → global (aggregate) event
     old_value: Any
     new_value: Any
 
 
-def detect_changes(old: Dict[str, Any], new: Dict[str, Any]) -> List[Change]:
+def detect_changes(old: dict[str, Any], new: dict[str, Any]) -> list[Change]:
     """Return a flat list of Changes between two config snapshots.
 
     Always starts with one aggregate CHANGE (path=None) so that listeners
@@ -78,7 +79,7 @@ def detect_changes(old: Dict[str, Any], new: Dict[str, Any]) -> List[Change]:
     if old == new:
         return []
 
-    changes: List[Change] = [Change(EventType.CHANGE, None, old, new)]
+    changes: list[Change] = [Change(EventType.CHANGE, None, old, new)]
     _walk(old, new, "", changes)
     return changes
 
@@ -87,10 +88,10 @@ def _walk(
     old: Any,
     new: Any,
     prefix: str,
-    out: List[Change],
+    out: list[Change],
 ) -> None:
-    old_keys: Set[str] = set(old) if isinstance(old, dict) else set()
-    new_keys: Set[str] = set(new) if isinstance(new, dict) else set()
+    old_keys: set[str] = set(old) if isinstance(old, dict) else set()
+    new_keys: set[str] = set(new) if isinstance(new, dict) else set()
 
     for key in old_keys - new_keys:
         path = f"{prefix}.{key}" if prefix else key
@@ -119,7 +120,7 @@ def _walk(
 # ---------------------------------------------------------------------------
 
 
-def _match_path(pattern: Optional[str], path: Optional[str]) -> bool:
+def _match_path(pattern: str | None, path: str | None) -> bool:
     """Return True when *path* matches *pattern*.
 
     Patterns:
@@ -153,8 +154,8 @@ def _match_path(pattern: Optional[str], path: Optional[str]) -> bool:
     return _segs_match(p_segs, r_segs)
 
 
-def _segs_match(pattern_segs: List[str], path_segs: List[str]) -> bool:
-    return all(ps == "*" or ps == rs for ps, rs in zip(pattern_segs, path_segs))
+def _segs_match(pattern_segs: list[str], path_segs: list[str]) -> bool:
+    return all(ps == "*" or ps == rs for ps, rs in zip(pattern_segs, path_segs, strict=False))
 
 
 # ---------------------------------------------------------------------------
@@ -168,8 +169,8 @@ class EventHandler:
     def __init__(
         self,
         callback: Callable,
-        event_types: Set[EventType],
-        path_pattern: Optional[str],
+        event_types: set[EventType],
+        path_pattern: str | None,
         priority: int,
     ) -> None:
         if not callable(callback):
@@ -190,7 +191,7 @@ class EventHandler:
             return False
         return _match_path(self.path_pattern, change.path)
 
-    def invoke(self, change: Change, config_data: Dict[str, Any]) -> None:
+    def invoke(self, change: Change, config_data: dict[str, Any]) -> None:
         kwargs = {
             "event_type": change.type,
             "path": change.path,
@@ -231,29 +232,26 @@ class EventPipeline:
     """Ordered collection of EventHandlers with priority-based dispatch."""
 
     def __init__(self) -> None:
-        self._handlers: List[EventHandler] = []
+        self._handlers: list[EventHandler] = []
         self._lock = threading.RLock()
 
     def register(
         self,
         callback: Callable,
-        event_types: Union[EventType, List[EventType]],
-        path_pattern: Optional[str] = None,
+        event_types: EventType | list[EventType],
+        path_pattern: str | None = None,
         priority: int = 100,
     ) -> EventHandler:
-        if isinstance(event_types, EventType):
-            event_types = {event_types}
-        else:
-            event_types = set(event_types)
+        types = {event_types} if isinstance(event_types, EventType) else set(event_types)
 
-        handler = EventHandler(callback, event_types, path_pattern, priority)
+        handler = EventHandler(callback, types, path_pattern, priority)
         with self._lock:
             self._handlers.append(handler)
             self._handlers.sort(key=lambda h: h.priority)
         logger.debug(
             "Registered handler %r for %s%s",
             getattr(callback, "__name__", repr(callback)),
-            [e.value for e in event_types],
+            [e.value for e in types],
             f" on {path_pattern!r}" if path_pattern is not None else "",
         )
         return handler
@@ -266,7 +264,7 @@ class EventPipeline:
             except ValueError:
                 return False
 
-    def dispatch(self, changes: List[Change], config_data: Dict[str, Any]) -> None:
+    def dispatch(self, changes: list[Change], config_data: dict[str, Any]) -> None:
         """Invoke matching handlers for each change in *changes*."""
         with self._lock:
             handlers = list(self._handlers)
@@ -283,8 +281,8 @@ class EventPipeline:
 
 def on_event(
     pipeline: EventPipeline,
-    event_type: Union[EventType, List[EventType]],
-    path_pattern: Optional[str] = None,
+    event_type: EventType | list[EventType],
+    path_pattern: str | None = None,
     priority: int = 100,
 ) -> Callable:
     def decorator(func: Callable) -> Callable:
@@ -296,7 +294,7 @@ def on_event(
 
 def on_change(
     pipeline: EventPipeline,
-    path_pattern: Optional[str] = None,
+    path_pattern: str | None = None,
     priority: int = 100,
 ) -> Callable:
     return on_event(pipeline, EventType.CHANGE, path_pattern, priority)
@@ -319,10 +317,10 @@ class Transaction:
 
     def __init__(self, config: Any) -> None:
         self._config = config
-        self._data: Dict[str, Any] = copy.deepcopy(config._stored_data)
-        self._ops: List[tuple] = []
+        self._data: dict[str, Any] = copy.deepcopy(config._stored_data)
+        self._ops: list[tuple] = []
 
-    def get(self, key: Optional[str] = None, default: Any = None) -> Any:
+    def get(self, key: str | None = None, default: Any = None) -> Any:
         if key is None:
             return copy.deepcopy(self._data)
         return copy.deepcopy(get_nested_value(self._data, key, default))
@@ -337,17 +335,17 @@ class Transaction:
         self._ops.append(("delete", key, None))
         return ok
 
-    def update(self, data: Dict[str, Any]) -> None:
+    def update(self, data: dict[str, Any]) -> None:
         data = copy.deepcopy(data)
         self._data = deep_merge(data, self._data)
         self._ops.append(("update", None, data))
 
-    def replace(self, data: Dict[str, Any]) -> None:
+    def replace(self, data: dict[str, Any]) -> None:
         data = copy.deepcopy(data)
         self._data = data
         self._ops.append(("replace", None, data))
 
-    def commit(self) -> List[Change]:
+    def commit(self) -> list[Change]:
         config = self._config
         with config._lock:
             candidate_stored = copy.deepcopy(config._stored_data)

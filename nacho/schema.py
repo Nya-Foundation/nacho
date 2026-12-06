@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Union
+from typing import Any
 
 from .utils.io import load_file
 
@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover - optional 'schema' extra not installed
 class ValidationError(Exception):
     """Raised when config data fails schema validation."""
 
-    def __init__(self, errors: List[str]) -> None:
+    def __init__(self, errors: list[str]) -> None:
         self.errors = errors
         super().__init__("\n".join(errors))
 
@@ -40,7 +40,7 @@ class SchemaValidator:
     the error surfaces early, not on the first validate() call.
     """
 
-    def __init__(self, schema: Union[Dict[str, Any], str, Path]) -> None:
+    def __init__(self, schema: dict[str, Any] | str | Path) -> None:
         if not HAS_SCHEMA_DEPS:
             raise ImportError(
                 "Schema validation requires 'jsonschema'. "
@@ -62,7 +62,7 @@ class SchemaValidator:
         )
 
     @property
-    def schema(self) -> Dict[str, Any]:
+    def schema(self) -> dict[str, Any]:
         """Return an isolated copy of the schema enforced by this validator."""
         return copy.deepcopy(self._schema)
 
@@ -70,7 +70,7 @@ class SchemaValidator:
     # Public API
     # ------------------------------------------------------------------
 
-    def validate(self, data: Dict[str, Any]) -> None:
+    def validate(self, data: dict[str, Any]) -> None:
         """Validate *data* against the schema.
 
         Raises ValidationError listing every violation found.
@@ -80,7 +80,7 @@ class SchemaValidator:
         if errors:
             raise ValidationError(errors)
 
-    def check(self, data: Dict[str, Any]) -> List[str]:
+    def check(self, data: dict[str, Any]) -> list[str]:
         """Return a list of error strings (empty when data is valid).
 
         Use this when you want errors without an exception.
@@ -91,8 +91,8 @@ class SchemaValidator:
     # Internals
     # ------------------------------------------------------------------
 
-    def _collect_errors(self, data: Dict[str, Any]) -> List[str]:
-        errors: List[str] = []
+    def _collect_errors(self, data: dict[str, Any]) -> list[str]:
+        errors: list[str] = []
         for error in self._validator.iter_errors(data):
             path = ".".join(str(p) for p in error.path) or "root"
             errors.append(f"{path}: {error.message}")
@@ -102,7 +102,7 @@ class SchemaValidator:
         return errors
 
     @staticmethod
-    def _load(path: Path) -> Dict[str, Any]:
+    def _load(path: Path) -> dict[str, Any]:
         # load_file returns {} for a missing file; a missing schema is a
         # configuration mistake and must fail loudly instead.
         if not path.exists():

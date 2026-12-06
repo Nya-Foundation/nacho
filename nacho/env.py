@@ -11,7 +11,7 @@ import ast
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .utils.path import set_nested_value
 
@@ -70,8 +70,8 @@ class EnvOverrideHandler:
         self,
         prefix: str = "NACHO",
         nested_delimiter: str = "_",
-        include_paths: Optional[List[str]] = None,
-        exclude_paths: Optional[List[str]] = None,
+        include_paths: list[str] | None = None,
+        exclude_paths: list[str] | None = None,
     ) -> None:
         self.prefix = prefix.rstrip("_") if prefix else ""
         if not self.prefix:
@@ -84,7 +84,7 @@ class EnvOverrideHandler:
         self.exclude = list(exclude_paths or [])
         self._prefix_with_sep = f"{self.prefix}{self.delimiter}"
 
-    def apply(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    def apply(self, data: dict[str, Any]) -> dict[str, Any]:
         """Return *data* with matching env vars overlaid (non-destructive copy)."""
         import copy
 
@@ -114,7 +114,7 @@ class EnvOverrideHandler:
     # Internals
     # ------------------------------------------------------------------
 
-    def _to_key(self, name: str) -> Optional[str]:
+    def _to_key(self, name: str) -> str | None:
         """Convert an env var name to a dot-notation config key, or None to skip."""
         if not name.startswith(self._prefix_with_sep):
             return None

@@ -17,12 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.11.29"
+          version: "0.13.9"
           python-version: '3.13'
 
       - name: Check formatting (ruff format)
@@ -30,3 +30,8 @@ jobs:
 
       - name: Lint (ruff check)
         run: uvx ruff check .
+
+      - name: Type check (mypy)
+        run: |
+          uv sync --frozen --all-extras
+          uv run mypy

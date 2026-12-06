@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import builtins
 import copy
 import logging
 import os
 import threading
 import uuid
+from collections.abc import Callable, Coroutine, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
+from typing import Any
 
 from fastapi import WebSocket
 
@@ -23,7 +25,7 @@ from .models import validate_app_name
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def safe_child_path(base: Path, name: str) -> Path:
@@ -60,8 +62,8 @@ class WebSocketHub:
     def __init__(self, app_name: str, logger: logging.Logger) -> None:
         self.app_name = app_name
         self.logger = logger
-        self._connections: List[WebSocket] = []
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._connections: list[WebSocket] = []
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.RLock()
 
     @property
@@ -82,7 +84,7 @@ class WebSocketHub:
             if not self._connections:
                 self._loop = None
 
-    async def broadcast(self, message: Dict[str, Any]) -> None:
+    async def broadcast(self, message: dict[str, Any]) -> None:
         """Send *message* to every subscriber concurrently.
 
         Sends are gathered so one slow client cannot delay the others, and
@@ -100,12 +102,12 @@ class WebSocketHub:
             ),
             return_exceptions=True,
         )
-        for websocket, result in zip(connections, results):
+        for websocket, result in zip(connections, results, strict=False):
             if isinstance(result, Exception):
                 self.logger.warning("WebSocket send failed for %s: %s", self.app_name, result)
                 self.disconnect(websocket)
 
-    def schedule(self, callback: Callable[[], Awaitable[None]]) -> None:
+    def schedule(self, callback: Callable[[], Coroutine[Any, Any, None]]) -> None:
         """Schedule async WebSocket work on the connection loop when clients exist."""
         with self._lock:
             loop = self._loop
@@ -143,8 +145,8 @@ class ConfigApp:
 
     name: str
     config: Nacho
-    description: Optional[str] = None
-    schema: Optional[Dict[str, Any]] = None
+    description: str | None = None
+    schema: dict[str, Any] | None = None
     logger: logging.Logger = field(default_factory=lambda: logging.getLogger(__name__))
     revision: int = 1
     created_at: str = field(default_factory=utc_now)
@@ -168,7 +170,7 @@ class ConfigApp:
     async def _broadcast_update(self) -> None:
         await self.hub.broadcast(self.event_payload("update"))
 
-    def event_payload(self, event_type: str) -> Dict[str, Any]:
+    def event_payload(self, event_type: str) -> dict[str, Any]:
         """Return one lock-consistent state frame for WebSocket consumers."""
         with self.lock:
             return {
@@ -183,7 +185,7 @@ class ConfigApp:
             }
 
     @property
-    def info(self) -> Dict[str, Any]:
+    def info(self) -> dict[str, Any]:
         with self.lock:
             return {
                 "name": self.name,
@@ -200,7 +202,7 @@ class ConfigApp:
         self.revision += 1
         self.updated_at = utc_now()
 
-    def snapshot(self) -> Dict[str, Any]:
+    def snapshot(self) -> dict[str, Any]:
         with self.lock:
             return {
                 "name": self.name,
@@ -225,12 +227,12 @@ class HistoryStore:
     A ``limit`` of 0 disables history entirely.
     """
 
-    def __init__(self, data_dir: Optional[Path], limit: int = 50) -> None:
+    def __init__(self, data_dir: Path | None, limit: int = 50) -> None:
         if limit < 0:
             raise ValueError("history_limit must be zero or greater")
         self.limit = limit
         self.dir = Path(data_dir) / "history" if data_dir else None
-        self._mem: Dict[str, Dict[int, Dict[str, Any]]] = {}
+        self._mem: dict[str, dict[int, dict[str, Any]]] = {}
         if self.enabled and self.dir is not None and not self.dir.exists():
             self.dir.mkdir(parents=True, mode=0o700)
 
@@ -242,7 +244,10 @@ class HistoryStore:
         validate_app_name(name)
         return safe_child_path(self.dir, name)  # type: ignore[arg-type]
 
-    def record(self, snapshot: Dict[str, Any], *, prune: bool = True) -> None:
+    def _snapshot_path(self, name: str, revision: int) -> Path:
+        return safe_child_path(self._app_dir(name), f"{revision:08d}.json")
+
+    def record(self, snapshot: dict[str, Any], *, prune: bool = True) -> None:
         """Store *snapshot* under its revision and prune beyond the limit."""
         if not self.enabled:
             return
@@ -257,7 +262,7 @@ class HistoryStore:
         app_dir = self._app_dir(name)
         if not app_dir.exists():
             app_dir.mkdir(parents=True, mode=0o700)
-        save_file(app_dir / f"{revision:08d}.json", snapshot, file_mode=0o600)
+        save_file(self._snapshot_path(name, revision), snapshot, file_mode=0o600)
         if prune:
             self.prune(name)
 
@@ -274,7 +279,7 @@ class HistoryStore:
         for stale in files[: -self.limit]:
             stale.unlink(missing_ok=True)
 
-    def list(self, name: str) -> List[Dict[str, Any]]:
+    def list(self, name: str) -> builtins.list[dict[str, Any]]:
         """Return snapshot metadata, newest first (no config payloads)."""
         entries = []
         for snapshot in self._iter_snapshots(name):
@@ -288,11 +293,11 @@ class HistoryStore:
             )
         return sorted(entries, key=lambda e: e["revision"], reverse=True)
 
-    def get(self, name: str, revision: int) -> Optional[Dict[str, Any]]:
+    def get(self, name: str, revision: int) -> dict[str, Any] | None:
         if self.dir is None:
             snapshot = self._mem.get(name, {}).get(revision)
             return copy.deepcopy(snapshot) if snapshot else None
-        path = self._app_dir(name) / f"{revision:08d}.json"
+        path = self._snapshot_path(name, revision)
         if not path.exists():
             return None
         return load_file(path) or None
@@ -304,7 +309,7 @@ class HistoryStore:
             if revisions is not None:
                 revisions.pop(revision, None)
             return
-        (self._app_dir(name) / f"{revision:08d}.json").unlink(missing_ok=True)
+        self._snapshot_path(name, revision).unlink(missing_ok=True)
 
     def delete(self, name: str) -> None:
         self._mem.pop(name, None)
@@ -344,9 +349,9 @@ class HistoryStore:
 class AppStore:
     """Simple durable app store backed by one JSON file per app."""
 
-    def __init__(self, data_dir: Optional[Path]) -> None:
+    def __init__(self, data_dir: Path | None) -> None:
         self.data_dir = Path(data_dir) if data_dir else None
-        self.load_errors: List[str] = []
+        self.load_errors: list[str] = []
         if self.data_dir and not self.data_dir.exists():
             self.data_dir.mkdir(parents=True, mode=0o700)
 
@@ -356,7 +361,7 @@ class AppStore:
         validate_app_name(name)
         return safe_child_path(self.data_dir, f"{name}.json")
 
-    def load(self) -> Iterable[Dict[str, Any]]:
+    def load(self) -> Iterable[dict[str, Any]]:
         if self.data_dir is None:
             return []
         apps = []
@@ -403,15 +408,15 @@ class AppManager:
     def __init__(
         self,
         *,
-        data_dir: Optional[Path] = None,
-        logger: Optional[logging.Logger] = None,
+        data_dir: Path | None = None,
+        logger: logging.Logger | None = None,
         history_limit: int = 50,
     ) -> None:
         self.logger = logger or logging.getLogger(__name__)
         self.store = AppStore(data_dir)
         self.history = HistoryStore(data_dir, limit=history_limit)
         self.generation = uuid.uuid4().hex
-        self._apps: Dict[str, ConfigApp] = {}
+        self._apps: dict[str, ConfigApp] = {}
         # Guards the _apps dict and cross-app operations (create/rename/
         # delete). Per-app work runs under ConfigApp.lock — see _locked_app.
         self._lock = threading.RLock()
@@ -433,7 +438,7 @@ class AppManager:
             yield app
 
     @property
-    def apps(self) -> Dict[str, ConfigApp]:
+    def apps(self) -> dict[str, ConfigApp]:
         with self._lock:
             return dict(self._apps)
 
@@ -469,10 +474,10 @@ class AppManager:
         self,
         name: str,
         *,
-        config_data: Optional[Dict[str, Any]] = None,
-        config: Optional[Nacho] = None,
-        description: Optional[str] = None,
-        schema: Optional[Dict[str, Any]] = None,
+        config_data: dict[str, Any] | None = None,
+        config: Nacho | None = None,
+        description: str | None = None,
+        schema: dict[str, Any] | None = None,
         replace: bool = False,
     ) -> ConfigApp:
         validate_app_name(name)
@@ -535,10 +540,10 @@ class AppManager:
         self,
         name: str,
         *,
-        config_data: Dict[str, Any],
-        description: Optional[str] = None,
-        schema: Optional[Dict[str, Any]] = None,
-        expected_revision: Optional[int] = None,
+        config_data: dict[str, Any],
+        description: str | None = None,
+        schema: dict[str, Any] | None = None,
+        expected_revision: int | None = None,
     ) -> ConfigApp:
         """Replace an app's config/schema/description. Renaming is rename()'s job.
 
@@ -563,11 +568,11 @@ class AppManager:
             self.persist(current, changed=config_changed or metadata_changed, notify=True)
             return current
 
-    def get(self, name: str) -> Optional[ConfigApp]:
+    def get(self, name: str) -> ConfigApp | None:
         with self._lock:
             return self._apps.get(name)
 
-    def list_info(self) -> Dict[str, Dict[str, Any]]:
+    def list_info(self) -> dict[str, dict[str, Any]]:
         with self._lock:
             return {name: app.info for name, app in self._apps.items()}
 
@@ -575,9 +580,9 @@ class AppManager:
         self,
         current_name: str,
         *,
-        new_name: Optional[str] = None,
-        description: Optional[str] = None,
-        expected_revision: Optional[int] = None,
+        new_name: str | None = None,
+        description: str | None = None,
+        expected_revision: int | None = None,
     ) -> ConfigApp:
         with self._lock:
             app = self._apps.get(current_name)
@@ -629,7 +634,7 @@ class AppManager:
         should_notify = False
         with app.lock:
             before = copy.deepcopy(app._committed)
-            recorded_revision: Optional[int] = None
+            recorded_revision: int | None = None
             try:
                 if changed:
                     app.config.save()
@@ -676,9 +681,9 @@ class AppManager:
     def replace_config(
         self,
         name: str,
-        data: Dict[str, Any],
+        data: dict[str, Any],
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> ConfigApp:
         with self._locked_app(name) as app:
             self._check_revision(app, expected_revision)
@@ -689,9 +694,9 @@ class AppManager:
     def update_schema(
         self,
         name: str,
-        schema: Optional[Dict[str, Any]],
+        schema: dict[str, Any] | None,
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> ConfigApp:
         """Replace an app's schema; *schema* of ``None`` clears it.
 
@@ -713,7 +718,7 @@ class AppManager:
         path: str,
         value: Any,
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> bool:
         with self._locked_app(name) as app:
             self._check_revision(app, expected_revision)
@@ -726,7 +731,7 @@ class AppManager:
         name: str,
         path: str,
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> bool:
         with self._locked_app(name) as app:
             self._check_revision(app, expected_revision)
@@ -735,14 +740,14 @@ class AppManager:
                 self.persist(app, changed=True, notify=True)
             return deleted
 
-    def list_history(self, name: str) -> List[Dict[str, Any]]:
+    def list_history(self, name: str) -> list[dict[str, Any]]:
         with self._lock:
             self._require_app(name)
         # Snapshot files are written atomically, so reading outside the app
         # lock is safe — a concurrent write just isn't in this listing yet.
         return self.history.list(name)
 
-    def get_history_snapshot(self, name: str, revision: int) -> Optional[Dict[str, Any]]:
+    def get_history_snapshot(self, name: str, revision: int) -> dict[str, Any] | None:
         with self._lock:
             self._require_app(name)
         return self.history.get(name, revision)
@@ -752,7 +757,7 @@ class AppManager:
         name: str,
         revision: int,
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> ConfigApp:
         """Restore config and schema from a history snapshot as a NEW revision.
 
@@ -803,7 +808,7 @@ class AppManager:
             raise KeyError(name)
         return app
 
-    def _check_revision(self, app: ConfigApp, expected_revision: Optional[int]) -> None:
+    def _check_revision(self, app: ConfigApp, expected_revision: int | None) -> None:
         if expected_revision is None:
             return
         if expected_revision != app.revision:

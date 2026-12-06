@@ -8,8 +8,9 @@ import ipaddress
 import json
 import logging
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, List, Optional
+from typing import TYPE_CHECKING, Any
 
 from nacho import HAS_REMOTE_DEPS, HAS_SCHEMA_DEPS, HAS_SERVER_DEPS
 from nacho._version import __version__
@@ -47,7 +48,7 @@ def banner() -> str:
     return f"{BANNER}  Lightweight, self-hosted dynamic configuration  ·  v{__version__}\n"
 
 
-BUILT_IN_TEMPLATES = {
+BUILT_IN_TEMPLATES: dict[str, dict[str, Any]] = {
     "empty": {},
     "web-app": {
         "app": {"name": "web-app", "version": "1.0.0", "port": 3000},
@@ -108,21 +109,21 @@ def require_remote_deps() -> None:
         raise ImportError("Remote features require: pip install nacho-python[remote]")
 
 
-def build_client(args: argparse.Namespace, app_name: Optional[str] = None) -> "NachoClient":
+def build_client(args: argparse.Namespace, app_name: str | None = None) -> "NachoClient":
     """Build the one NachoClient a command uses from --remote/--app-name/--api-key."""
     require_remote_deps()
     from nacho.client import NachoClient
 
     return NachoClient(
         args.remote,
-        app_name=app_name or getattr(args, "app_name", "default"),
+        app_name=app_name or getattr(args, "app_name", None) or "default",
         api_key=args.api_key,
     )
 
 
 def create_config(
-    config_path: Optional[str] = None,
-    schema: Optional[str] = None,
+    config_path: str | None = None,
+    schema: str | None = None,
     read_only: bool = False,
 ) -> Nacho:
     """Create a Nacho instance for a local config file."""
@@ -670,7 +671,7 @@ def cmd_history_diff(args: argparse.Namespace) -> int:
         schema_b = client.get_schema()
         label_b = f"current (revision {revision})"
 
-    def as_lines(config: dict) -> List[str]:
+    def as_lines(config: dict) -> list[str]:
         return json.dumps(config, indent=2, sort_keys=True, ensure_ascii=False).splitlines()
 
     diff = list(
@@ -729,7 +730,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
-def main_cli(argv: Optional[List[str]] = None) -> int:
+def main_cli(argv: list[str] | None = None) -> int:
     """Main CLI entry point."""
     parser = create_parser()
     args = parser.parse_args(argv)
