@@ -643,3 +643,41 @@ class TestTransactionIsolation:
                 txn.set("b", 2)
                 raise RuntimeError("boom")
         assert c.get("b") is None
+
+
+def _ports_must_differ(data):
+    if data.get("http") == data.get("admin"):
+        raise ValidationError(["http and admin must use different ports"])
+
+
+class TestCustomValidator:
+    def test_refuses_writes_the_schema_cannot_catch(self):
+        c = Nacho({"http": 80, "admin": 81}, validator=_ports_must_differ)
+
+        with pytest.raises(ValidationError, match="different ports"):
+            c.set("admin", 80)
+        with pytest.raises(ValidationError):
+            c.replace({"http": 1, "admin": 1})
+
+        assert c.get_all() == {"http": 80, "admin": 81}
+        assert c.set("admin", 82) is True
+
+    def test_runs_after_the_schema_and_on_the_initial_load(self):
+        schema = {"type": "object", "properties": {"http": {"type": "integer"}}}
+
+        with pytest.raises(ValidationError, match="not of type"):
+            Nacho({"http": "x", "admin": "x"}, schema=schema, validator=_ports_must_differ)
+        with pytest.raises(ValidationError, match="different ports"):
+            Nacho({"http": 1, "admin": 1}, schema=schema, validator=_ports_must_differ)
+
+    def test_check_reports_without_applying_and_wraps_value_errors(self):
+        def reject(data):
+            raise ValueError("nope")
+
+        c = Nacho({"http": 80, "admin": 81}, validator=_ports_must_differ)
+
+        assert c.check({"http": 1, "admin": 1}) == ["http and admin must use different ports"]
+        assert c.validate() == []
+        assert Nacho(validator=None).check({"a": 1}) == []
+        with pytest.raises(ValidationError, match="nope"):
+            Nacho({"a": 1}, validator=reject)

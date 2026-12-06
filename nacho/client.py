@@ -11,7 +11,7 @@ Requires the ``remote`` extra (``pip install nacho-python[remote]``).
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 from urllib.parse import quote
 
 import requests
@@ -34,20 +34,20 @@ class NachoClient:
         self,
         url: str,
         app_name: str = "default",
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         timeout: float = _DEFAULT_TIMEOUT,
     ) -> None:
         self.base = url.rstrip("/")
         self.app_name = app_name
         self.api_key = api_key
         self.timeout = timeout
-        self.last_generation: Optional[str] = None
+        self.last_generation: str | None = None
 
     # ------------------------------------------------------------------
     # Low-level request plumbing
     # ------------------------------------------------------------------
 
-    def headers(self) -> Dict[str, str]:
+    def headers(self) -> dict[str, str]:
         if self.api_key:
             return {"Authorization": f"Bearer {self.api_key}"}
         return {}
@@ -57,9 +57,9 @@ class NachoClient:
         method: str,
         path: str,
         *,
-        json_body: Optional[Dict[str, Any]] = None,
-        params: Optional[Dict[str, Any]] = None,
-        allowed: Tuple[int, ...] = (),
+        json_body: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        allowed: tuple[int, ...] = (),
     ) -> requests.Response:
         """Perform a request; raise a typed error for any non-2xx status
         not listed in *allowed*."""
@@ -119,7 +119,7 @@ class NachoClient:
             self.last_generation = generation
 
     @staticmethod
-    def _revision_from(resp: requests.Response) -> Optional[int]:
+    def _revision_from(resp: requests.Response) -> int | None:
         raw = resp.headers.get("X-Nacho-Revision")
         return int(raw) if raw and raw.isdigit() else None
 
@@ -127,10 +127,10 @@ class NachoClient:
     # System
     # ------------------------------------------------------------------
 
-    def health(self) -> Dict[str, Any]:
+    def health(self) -> dict[str, Any]:
         return self.request("GET", "/health").json()
 
-    def convert(self, data: Any, *, from_fmt: str, to_fmt: str) -> Dict[str, Any]:
+    def convert(self, data: Any, *, from_fmt: str, to_fmt: str) -> dict[str, Any]:
         payload = {"data": data, "from": from_fmt, "to": to_fmt}
         return self.request("POST", "/api/convert", json_body=payload).json()
 
@@ -138,19 +138,19 @@ class NachoClient:
     # Apps
     # ------------------------------------------------------------------
 
-    def list_apps(self) -> Dict[str, Dict[str, Any]]:
+    def list_apps(self) -> dict[str, dict[str, Any]]:
         return self.request("GET", "/api/apps").json()["data"]
 
     def create_app(
         self,
         *,
-        data: Optional[Any] = None,
+        data: Any | None = None,
         fmt: str = "json",
-        schema: Optional[Any] = None,
+        schema: Any | None = None,
         schema_format: str = "json",
-        description: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+        description: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "name": self.app_name,
             "data": data if data is not None else {},
             "format": fmt,
@@ -162,19 +162,19 @@ class NachoClient:
             payload["description"] = description
         return self.request("POST", "/api/apps", json_body=payload).json()
 
-    def get_app_info(self) -> Dict[str, Any]:
+    def get_app_info(self) -> dict[str, Any]:
         return self.request("GET", self._app()).json()["data"]
 
-    def delete_app(self) -> Dict[str, Any]:
+    def delete_app(self) -> dict[str, Any]:
         return self.request("DELETE", self._app()).json()
 
     def update_metadata(
         self,
         *,
-        name: Optional[str] = None,
-        description: Optional[str] = None,
-        revision: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        name: str | None = None,
+        description: str | None = None,
+        revision: int | None = None,
+    ) -> dict[str, Any]:
         payload = {
             k: v
             for k, v in (("name", name), ("description", description), ("revision", revision))
@@ -186,20 +186,20 @@ class NachoClient:
     # Config
     # ------------------------------------------------------------------
 
-    def get_config(self) -> Tuple[Dict[str, Any], Optional[int]]:
+    def get_config(self) -> tuple[dict[str, Any], int | None]:
         resp = self.request("GET", self._app("/config"))
         self._record_generation(resp)
         return resp.json(), self._revision_from(resp)
 
     def put_config(
-        self, data: Any, *, fmt: str = "json", revision: Optional[int] = None
-    ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {"data": data, "format": fmt}
+        self, data: Any, *, fmt: str = "json", revision: int | None = None
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"data": data, "format": fmt}
         if revision is not None:
             payload["revision"] = revision
         return self.request("PUT", self._app("/config"), json_body=payload).json()
 
-    def get_path(self, path: str) -> Tuple[Any, Optional[int]]:
+    def get_path(self, path: str) -> tuple[Any, int | None]:
         resp = self.request("GET", self._app(f"/config/{quote(path, safe='')}"))
         self._record_generation(resp)
         return resp.json()["value"], self._revision_from(resp)
@@ -209,17 +209,17 @@ class NachoClient:
         path: str,
         value: Any,
         *,
-        revision: Optional[int] = None,
+        revision: int | None = None,
         value_type: str = "raw",
-    ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {"value": value, "type": value_type}
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"value": value, "type": value_type}
         if revision is not None:
             payload["revision"] = revision
         return self.request(
             "PUT", self._app(f"/config/{quote(path, safe='')}"), json_body=payload
         ).json()
 
-    def delete_path(self, path: str, *, revision: Optional[int] = None) -> Dict[str, Any]:
+    def delete_path(self, path: str, *, revision: int | None = None) -> dict[str, Any]:
         params = {"revision": revision} if revision is not None else None
         return self.request(
             "DELETE", self._app(f"/config/{quote(path, safe='')}"), params=params
@@ -229,22 +229,22 @@ class NachoClient:
     # Schema
     # ------------------------------------------------------------------
 
-    def get_schema(self) -> Optional[Dict[str, Any]]:
+    def get_schema(self) -> dict[str, Any] | None:
         return self.request("GET", self._app("/schema")).json()["data"]
 
     def put_schema(
         self,
-        schema: Optional[Any],
+        schema: Any | None,
         *,
         fmt: str = "json",
-        revision: Optional[int] = None,
-    ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {"schema": schema, "schema_format": fmt}
+        revision: int | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"schema": schema, "schema_format": fmt}
         if revision is not None:
             payload["revision"] = revision
         return self.request("PUT", self._app("/schema"), json_body=payload).json()
 
-    def validate(self, data: Any, *, fmt: str = "json") -> Dict[str, Any]:
+    def validate(self, data: Any, *, fmt: str = "json") -> dict[str, Any]:
         payload = {"data": data, "format": fmt}
         return self.request("POST", self._app("/validate"), json_body=payload).json()
 
@@ -252,14 +252,14 @@ class NachoClient:
     # History
     # ------------------------------------------------------------------
 
-    def list_history(self) -> List[Dict[str, Any]]:
+    def list_history(self) -> list[dict[str, Any]]:
         return self.request("GET", self._app("/history")).json()["data"]
 
-    def get_history_snapshot(self, revision: int) -> Dict[str, Any]:
+    def get_history_snapshot(self, revision: int) -> dict[str, Any]:
         return self.request("GET", self._app(f"/history/{revision}")).json()["data"]
 
-    def rollback(self, revision: int, *, expected_revision: Optional[int] = None) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {"revision": revision}
+    def rollback(self, revision: int, *, expected_revision: int | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {"revision": revision}
         if expected_revision is not None:
             payload["expected_revision"] = expected_revision
         return self.request("POST", self._app("/rollback"), json_body=payload).json()

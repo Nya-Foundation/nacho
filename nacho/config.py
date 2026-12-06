@@ -5,8 +5,9 @@ from __future__ import annotations
 import copy
 import logging
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any
 
 from .env import FALSY_STRINGS, TRUTHY_STRINGS, EnvOverrideHandler
 from .event import (
@@ -18,7 +19,7 @@ from .event import (
     on_change,
     on_event,
 )
-from .schema import SchemaValidator
+from .schema import SchemaValidator, ValidationError
 from .storage.base import StorageBackend, StorageError
 from .storage.file import FileStorageBackend
 from .utils.path import deep_merge, delete_nested_value, get_nested_value, set_nested_value
@@ -46,17 +47,24 @@ class Nacho:
 
     def __init__(
         self,
-        storage: Optional[Union[StorageBackend, str, Path, Dict[str, Any]]] = None,
+        storage: StorageBackend | str | Path | dict[str, Any] | None = None,
         *,
-        schema: Optional[Union[str, Path, Dict[str, Any]]] = None,
-        env_prefix: Optional[str] = None,
+        schema: str | Path | dict[str, Any] | None = None,
+        env_prefix: str | None = None,
         env_delimiter: str = "_",
-        env_include: Optional[List[str]] = None,
-        env_exclude: Optional[List[str]] = None,
+        env_include: list[str] | None = None,
+        env_exclude: list[str] | None = None,
         read_only: bool = False,
         events: bool = False,
         allow_empty_on_load_error: bool = False,
+        validator: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
+        """
+        Args:
+            validator: Extra check run on every candidate config after the
+                schema check, for rules a JSON Schema cannot express. Raise
+                ``ValidationError`` (or any ``ValueError``) to refuse it.
+        """
         self._lock = threading.RLock()
         # Acquired before _lock is released on a write, so events are always
         # dispatched in the order the state swaps happened (and saves persist
@@ -68,16 +76,17 @@ class Nacho:
         self._allow_empty_on_load_error = allow_empty_on_load_error
         self._pipeline = EventPipeline()
 
-        self._validator: Optional[SchemaValidator] = self._init_validator(schema)
-        self._env: Optional[EnvOverrideHandler] = self._init_env(
+        self._validator: SchemaValidator | None = self._init_validator(schema)
+        self._custom_validator = validator
+        self._env: EnvOverrideHandler | None = self._init_env(
             env_prefix, env_delimiter, env_include, env_exclude
         )
 
         # _stored_data is the persistable config. _data is the effective view
         # after runtime overlays such as environment variables are applied.
-        self._stored_data: Dict[str, Any] = {}
-        self._data: Dict[str, Any] = {}
-        self._storage: Optional[StorageBackend] = self._init_storage(storage)
+        self._stored_data: dict[str, Any] = {}
+        self._data: dict[str, Any] = {}
+        self._storage: StorageBackend | None = self._init_storage(storage)
 
         if self._storage is not None:
             self._storage.on_remote_change = self._on_remote_push
@@ -89,8 +98,8 @@ class Nacho:
     # ------------------------------------------------------------------
 
     def _init_storage(
-        self, raw: Optional[Union[StorageBackend, str, Path, Dict[str, Any]]]
-    ) -> Optional[StorageBackend]:
+        self, raw: StorageBackend | str | Path | dict[str, Any] | None
+    ) -> StorageBackend | None:
         if raw is None:
             return None
         if isinstance(raw, StorageBackend):
@@ -104,20 +113,18 @@ class Nacho:
             f"storage must be a StorageBackend, file path, or dict — got {type(raw).__name__!r}"
         )
 
-    def _init_validator(
-        self, schema: Optional[Union[str, Path, Dict[str, Any]]]
-    ) -> Optional[SchemaValidator]:
+    def _init_validator(self, schema: str | Path | dict[str, Any] | None) -> SchemaValidator | None:
         if schema is None:
             return None
         return SchemaValidator(schema)
 
     def _init_env(
         self,
-        prefix: Optional[str],
+        prefix: str | None,
         delimiter: str,
-        include: Optional[List[str]],
-        exclude: Optional[List[str]],
-    ) -> Optional[EnvOverrideHandler]:
+        include: list[str] | None,
+        exclude: list[str] | None,
+    ) -> EnvOverrideHandler | None:
         if prefix is None:
             return None
         return EnvOverrideHandler(
@@ -146,19 +153,19 @@ class Nacho:
         self._data = self._effective_from_stored(self._stored_data)
         self._validate(self._data)
 
-    def _apply_env(self, raw: Dict[str, Any]) -> Dict[str, Any]:
+    def _apply_env(self, raw: dict[str, Any]) -> dict[str, Any]:
         if self._env is None:
             return copy.deepcopy(raw)
         return self._env.apply(raw)
 
-    def _effective_from_stored(self, stored: Dict[str, Any]) -> Dict[str, Any]:
+    def _effective_from_stored(self, stored: dict[str, Any]) -> dict[str, Any]:
         return self._apply_env(stored)
 
     # ------------------------------------------------------------------
     # Remote push handler
     # ------------------------------------------------------------------
 
-    def _on_remote_push(self, incoming: Dict[str, Any]) -> None:
+    def _on_remote_push(self, incoming: dict[str, Any]) -> None:
         """Called by the remote storage backend when the server pushes a change."""
         self._force_replace(incoming)
 
@@ -180,18 +187,18 @@ class Nacho:
     # Read API
     # ------------------------------------------------------------------
 
-    def get(self, key: Optional[str] = None, default: Any = None) -> Any:
+    def get(self, key: str | None = None, default: Any = None) -> Any:
         """Return the value at dot-notation *key*, or *default* if absent."""
         with self._lock:
             if key is None:
                 return copy.deepcopy(self._data)
             return copy.deepcopy(get_nested_value(self._data, key, default))
 
-    def get_all(self) -> Dict[str, Any]:
+    def get_all(self) -> dict[str, Any]:
         with self._lock:
             return copy.deepcopy(self._data)
 
-    def get_int(self, key: str, default: Optional[int] = None) -> Optional[int]:
+    def get_int(self, key: str, default: int | None = None) -> int | None:
         value = self.get(key, default)
         if value is None:
             return default
@@ -201,7 +208,7 @@ class Nacho:
             logger.warning("Cannot coerce %r to int for key %r", value, key)
             return default
 
-    def get_float(self, key: str, default: Optional[float] = None) -> Optional[float]:
+    def get_float(self, key: str, default: float | None = None) -> float | None:
         value = self.get(key, default)
         if value is None:
             return default
@@ -211,7 +218,7 @@ class Nacho:
             logger.warning("Cannot coerce %r to float for key %r", value, key)
             return default
 
-    def get_bool(self, key: str, default: Optional[bool] = None) -> Optional[bool]:
+    def get_bool(self, key: str, default: bool | None = None) -> bool | None:
         value = self.get(key, default)
         if value is None:
             return default
@@ -229,11 +236,11 @@ class Nacho:
             logger.warning("Cannot coerce %r to bool for key %r", value, key)
             return default
 
-    def get_str(self, key: str, default: Optional[str] = None) -> Optional[str]:
+    def get_str(self, key: str, default: str | None = None) -> str | None:
         value = self.get(key, default)
         return str(value) if value is not None else default
 
-    def get_list(self, key: str, default: Optional[List] = None) -> Optional[List]:
+    def get_list(self, key: str, default: list | None = None) -> list | None:
         value = self.get(key, default)
         if value is None:
             return default
@@ -242,7 +249,7 @@ class Nacho:
         logger.warning("Value for %r is not a list", key)
         return default
 
-    def get_dict(self, key: str, default: Optional[Dict] = None) -> Optional[Dict]:
+    def get_dict(self, key: str, default: dict | None = None) -> dict | None:
         value = self.get(key, default)
         if value is None:
             return default
@@ -266,50 +273,24 @@ class Nacho:
         Raises PermissionError when the instance is read-only.
         """
         self._check_writable()
-        with self._lock:
-            candidate_stored = copy.deepcopy(self._stored_data)
-            if not set_nested_value(candidate_stored, key, value):
-                return False
-            candidate = self._effective_from_stored(candidate_stored)
-            self._validate(candidate)
-            old = self._data
-            if self._env is not None and candidate == old:
-                logger.warning(
-                    "set(%r): stored value updated, but the effective value is "
-                    "unchanged because an environment override masks it",
-                    key,
-                )
-            self._stored_data = candidate_stored
-            self._data = candidate
-            self._emit_lock.acquire()
-        try:
-            self._emit(old, candidate)
-        finally:
-            self._emit_lock.release()
-        return True
+
+        def build() -> dict[str, Any] | None:
+            stored = copy.deepcopy(self._stored_data)
+            return stored if set_nested_value(stored, key, value) else None
+
+        return self._commit(build)
 
     def delete(self, key: str) -> bool:
         """Remove *key* from the config.  Returns True if the key existed."""
         self._check_writable()
-        with self._lock:
-            _MISSING = object()
-            if get_nested_value(self._stored_data, key, _MISSING) is _MISSING:
-                return False
-            old = self._data
-            candidate_stored = copy.deepcopy(self._stored_data)
-            delete_nested_value(candidate_stored, key)
-            candidate = self._effective_from_stored(candidate_stored)
-            self._validate(candidate)
-            self._stored_data = candidate_stored
-            self._data = candidate
-            self._emit_lock.acquire()
-        try:
-            self._emit(old, candidate)
-        finally:
-            self._emit_lock.release()
-        return True
 
-    def update(self, data: Dict[str, Any]) -> bool:
+        def build() -> dict[str, Any] | None:
+            stored = copy.deepcopy(self._stored_data)
+            return stored if delete_nested_value(stored, key)[0] else None
+
+        return self._commit(build)
+
+    def update(self, data: dict[str, Any]) -> bool:
         """Deep-merge *data* into the current config.
 
         Returns True when something actually changed.
@@ -317,25 +298,11 @@ class Nacho:
         self._check_writable()
         if not data:
             return False
-        with self._lock:
-            candidate_stored = deep_merge(data, self._stored_data)
-            candidate = self._effective_from_stored(candidate_stored)
-            if candidate_stored == self._stored_data and candidate == self._data:
-                return False
-            self._validate(candidate)
-            old = self._data
-            self._stored_data = candidate_stored
-            self._data = candidate
-            self._emit_lock.acquire()
-        try:
-            self._emit(old, candidate)
-        finally:
-            self._emit_lock.release()
-        return True
+        return self._commit(lambda: deep_merge(data, self._stored_data))
 
     def replace(
         self,
-        data: Dict[str, Any],
+        data: dict[str, Any],
         *,
         schema: object = _UNCHANGED,
     ) -> bool:
@@ -347,27 +314,46 @@ class Nacho:
         self._check_writable()
         return self._force_replace(data, schema=schema)
 
-    def _force_replace(self, data: Dict[str, Any], *, schema: object = _UNCHANGED) -> bool:
+    def _force_replace(self, data: dict[str, Any], *, schema: object = _UNCHANGED) -> bool:
         """Replace without the read-only check (used by remote push)."""
         if not isinstance(data, dict):
             raise TypeError(f"replace() expects a dict, got {type(data).__name__!r}")
         if schema is _UNCHANGED:
-            validator = self._validator
-        else:
-            validator = self._init_validator(schema)  # type: ignore[arg-type]
+            return self._commit(lambda: copy.deepcopy(data))
+        validator = self._init_validator(schema)  # type: ignore[arg-type]
+        return self._commit(lambda: copy.deepcopy(data), new_schema=True, validator=validator)
 
+    def _commit(
+        self,
+        build: Callable[[], dict[str, Any] | None],
+        *,
+        new_schema: bool = False,
+        validator: SchemaValidator | None = None,
+    ) -> bool:
+        """Validate and swap in the stored config *build* returns, then emit.
+
+        *build* runs under the write lock and returns the new stored config,
+        or None when there is nothing to do. With *new_schema*, *validator*
+        replaces the schema validator as part of the same swap. Returns True
+        when the stored config, the effective config, or the schema changed.
+        """
         with self._lock:
-            candidate_stored = copy.deepcopy(data)
-            candidate = self._effective_from_stored(candidate_stored)
-            self._validate_with(candidate, validator)
-            schema_changed = schema is not _UNCHANGED
-            if (
-                candidate_stored == self._stored_data
-                and candidate == self._data
-                and not schema_changed
-            ):
+            candidate_stored = build()
+            if candidate_stored is None:
                 return False
+            candidate = self._effective_from_stored(candidate_stored)
             old = self._data
+            stored_changed = candidate_stored != self._stored_data
+            if not stored_changed and candidate == old and not new_schema:
+                return False
+            if not new_schema:
+                validator = self._validator
+            self._validate_with(candidate, validator)
+            if stored_changed and candidate == old:
+                logger.warning(
+                    "Stored config updated, but the effective config is unchanged "
+                    "because an environment override masks the change"
+                )
             self._validator = validator
             self._stored_data = candidate_stored
             self._data = candidate
@@ -382,7 +368,7 @@ class Nacho:
     # Persistence
     # ------------------------------------------------------------------
 
-    def load(self) -> Dict[str, Any]:
+    def load(self) -> dict[str, Any]:
         """Reload from storage and apply env overrides.  Emits RELOAD event."""
         if self._storage is None:
             with self._lock:
@@ -439,20 +425,18 @@ class Nacho:
     # Schema
     # ------------------------------------------------------------------
 
-    def validate(self) -> List[str]:
+    def validate(self) -> list[str]:
         """Return a list of schema violation strings (empty = valid).
 
         Does not raise — use this when you want to inspect errors without
         catching an exception.
         """
-        if self._validator is None:
-            return []
         with self._lock:
             data = copy.deepcopy(self._data)
-        return self._validator.check(data)
+        return self.check(data)
 
     @property
-    def schema(self) -> Optional[Dict[str, Any]]:
+    def schema(self) -> dict[str, Any] | None:
         """The currently enforced JSON Schema, or ``None`` when validation is off."""
         if self._validator is None:
             return None
@@ -477,7 +461,7 @@ class Nacho:
     # Event decorators
     # ------------------------------------------------------------------
 
-    def on_change(self, path_pattern: Optional[str] = None, priority: int = 100) -> Callable:
+    def on_change(self, path_pattern: str | None = None, priority: int = 100) -> Callable:
         """Decorator: register a handler for CHANGE events matching *path_pattern*.
 
         ``path_pattern=None`` (default) — fires for any CHANGE at any path.
@@ -490,8 +474,8 @@ class Nacho:
 
     def on_event(
         self,
-        event_type: Union[EventType, List[EventType]],
-        path_pattern: Optional[str] = None,
+        event_type: EventType | list[EventType],
+        path_pattern: str | None = None,
         priority: int = 100,
     ) -> Callable:
         """Decorator: register a handler for specific *event_type*(s)."""
@@ -509,11 +493,13 @@ class Nacho:
     # Schema helpers
     # ------------------------------------------------------------------
 
-    def check(self, data: Dict[str, Any]) -> List[str]:
-        """Return schema violation strings for *data* without applying it."""
-        if self._validator is None:
-            return []
-        return self._validator.check(data)
+    def check(self, data: dict[str, Any]) -> list[str]:
+        """Return violation strings for *data* without applying it."""
+        try:
+            self._validate(data)
+        except ValidationError as exc:
+            return exc.errors
+        return []
 
     # ------------------------------------------------------------------
     # json helper
@@ -533,18 +519,25 @@ class Nacho:
         if self._read_only:
             raise PermissionError("This Nacho instance is read-only.")
 
-    def _validate(self, data: Dict[str, Any]) -> None:
+    def _validate(self, data: dict[str, Any]) -> None:
         self._validate_with(data, self._validator)
 
     def _validate_with(
         self,
-        data: Dict[str, Any],
-        validator: Optional[SchemaValidator],
+        data: dict[str, Any],
+        validator: SchemaValidator | None,
     ) -> None:
         if validator is not None:
             validator.validate(data)  # raises ValidationError
+        if self._custom_validator is not None:
+            try:
+                self._custom_validator(data)
+            except ValidationError:
+                raise
+            except ValueError as exc:
+                raise ValidationError([str(exc)]) from exc
 
-    def _emit(self, old: Dict[str, Any], new: Dict[str, Any]) -> None:
+    def _emit(self, old: dict[str, Any], new: dict[str, Any]) -> None:
         """Diff *old* → *new* and dispatch events.
 
         Both arguments are the snapshots swapped under the write lock, so events
@@ -574,7 +567,6 @@ class _TransactionContext:
         self._txn = Transaction(self._config)
         return self._txn
 
-    def __exit__(self, exc_type: Any, *_: Any) -> bool:
+    def __exit__(self, exc_type: Any, *_: Any) -> None:
         if exc_type is None:
             self._txn.commit()
-        return False  # never suppress exceptions

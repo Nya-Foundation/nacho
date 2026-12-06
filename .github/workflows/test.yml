@@ -37,17 +37,17 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
       fail-fast: false # Ensure all Python versions are tested
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       # fetch-depth: 0 # Usually not needed for tests unless testing git history itself
 
     - name: Set up uv with Python ${{ matrix.python-version }}
-      uses: astral-sh/setup-uv@v6
+      uses: astral-sh/setup-uv@v10.4.2
       with:
-        version: "0.11.29"
+        version: "0.13.9"
         python-version: ${{ matrix.python-version }}
         enable-cache: true
 
@@ -60,7 +60,7 @@ jobs:
     - name: Upload coverage to Codecov
       # Upload from a single matrix leg to avoid duplicate reports.
       if: matrix.python-version == '3.13'
-      uses: codecov/codecov-action@v5
+      uses: codecov/codecov-action@v7
       with:
         files: ./coverage.xml
         token: ${{ secrets.CODECOV_TOKEN }}
@@ -76,16 +76,16 @@ jobs:
       # Oldest supported + current release: live behavior (sockets, asyncio,
       # subprocesses) is where version differences actually show up.
       matrix:
-        python-version: ['3.9', '3.13']
+        python-version: ['3.11', '3.14']
       fail-fast: false
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Set up uv
-      uses: astral-sh/setup-uv@v6
+      uses: astral-sh/setup-uv@v10.4.2
       with:
-        version: "0.11.29"
+        version: "0.13.9"
         python-version: ${{ matrix.python-version }}
         enable-cache: true
 
@@ -100,12 +100,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Set up uv
-      uses: astral-sh/setup-uv@v6
+      uses: astral-sh/setup-uv@v10.4.2
       with:
-        version: "0.11.29"
+        version: "0.13.9"
         python-version: '3.13'
         enable-cache: true
 
@@ -123,14 +123,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     # The docker suite builds the full image (~minutes), so it only runs when
     # something that shapes the image changed; everything else in this
     # workflow still covers the Python code itself.
     - name: Detect image-affecting changes
       id: changes
-      uses: dorny/paths-filter@v3
+      uses: dorny/paths-filter@v4
       with:
         filters: |
           docker:
@@ -141,9 +141,9 @@ jobs:
 
     - name: Set up uv
       if: steps.changes.outputs.docker == 'true'
-      uses: astral-sh/setup-uv@v6
+      uses: astral-sh/setup-uv@v10.4.2
       with:
-        version: "0.11.29"
+        version: "0.13.9"
         python-version: '3.13'
         enable-cache: true
 

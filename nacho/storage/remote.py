@@ -18,7 +18,7 @@ import copy
 import json
 import logging
 import threading
-from typing import Any, Dict, Optional
+from typing import Any
 from urllib.parse import quote
 
 import websocket
@@ -56,7 +56,7 @@ class RemoteStorageBackend(StorageBackend):
         self,
         url: str,
         app_name: str = "default",
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         timeout: float = _DEFAULT_TIMEOUT,
         reconnect: int = 0,
         auto_connect: bool = True,
@@ -74,35 +74,35 @@ class RemoteStorageBackend(StorageBackend):
             + f"/ws/{quote(app_name, safe='')}"
         )
 
-        self._ws: Optional[websocket.WebSocketApp] = None
-        self._ws_thread: Optional[threading.Thread] = None
+        self._ws: websocket.WebSocketApp | None = None
+        self._ws_thread: threading.Thread | None = None
         self._ws_attempts = 0
         self._stop = threading.Event()
         self._running = False
         self._connected = False
         self._watch_connected = False
-        self._last_error: Optional[str] = None
+        self._last_error: str | None = None
         self._watch_requested = watch
         self._ws_lock = threading.Lock()
 
         # Last revision seen from the server (REST or WS) and the latest
         # pushed snapshot, used to keep applies monotonic.
         self._rev_lock = threading.Lock()
-        self._revision: Optional[int] = None
-        self._generation: Optional[str] = None
-        self._last_push: Optional[Dict[str, Any]] = None
+        self._revision: int | None = None
+        self._generation: str | None = None
+        self._last_push: dict[str, Any] | None = None
 
         if auto_connect:
             self.connect(watch=watch)
 
     @property
-    def revision(self) -> Optional[int]:
+    def revision(self) -> int | None:
         """The last server revision this backend has seen (None before any read)."""
         with self._rev_lock:
             return self._revision
 
     @property
-    def generation(self) -> Optional[str]:
+    def generation(self) -> str | None:
         """Opaque identity of the server process that supplied ``revision``."""
         with self._rev_lock:
             return self._generation
@@ -114,7 +114,7 @@ class RemoteStorageBackend(StorageBackend):
             return self._watch_connected
 
     @property
-    def last_watch_error(self) -> Optional[str]:
+    def last_watch_error(self) -> str | None:
         """Most recent WebSocket error, useful for health checks and diagnostics."""
         with self._ws_lock:
             return self._last_error
@@ -123,7 +123,7 @@ class RemoteStorageBackend(StorageBackend):
     # StorageBackend interface
     # ------------------------------------------------------------------
 
-    def load(self) -> Dict[str, Any]:
+    def load(self) -> dict[str, Any]:
         self._ensure_connected()
         try:
             data, revision = self._client.get_config()
@@ -150,7 +150,7 @@ class RemoteStorageBackend(StorageBackend):
                     self._revision = revision
         return data
 
-    def save(self, data: Dict[str, Any]) -> None:
+    def save(self, data: dict[str, Any]) -> None:
         """Persist *data* by replacing the app's config on the server.
 
         Sends the last revision this backend saw, so a concurrent remote
@@ -187,7 +187,7 @@ class RemoteStorageBackend(StorageBackend):
     def cleanup(self) -> None:
         self.close()
 
-    def connect(self, *, watch: Optional[bool] = None) -> None:
+    def connect(self, *, watch: bool | None = None) -> None:
         """Verify the remote app and optionally start receiving push updates."""
         self._ensure_connected()
         should_watch = self._watch_requested if watch is None else watch
@@ -245,7 +245,7 @@ class RemoteStorageBackend(StorageBackend):
     # Internals — WebSocket (receive-only)
     # ------------------------------------------------------------------
 
-    def _ws_headers(self) -> Optional[Dict[str, str]]:
+    def _ws_headers(self) -> dict[str, str] | None:
         if self._api_key:
             return {"Authorization": f"Bearer {self._api_key}"}
         return None
@@ -381,8 +381,8 @@ class RemoteStorageBackend(StorageBackend):
     def _on_close(
         self,
         ws: websocket.WebSocketApp,
-        code: Optional[int],
-        reason: Optional[str],
+        code: int | None,
+        reason: str | None,
     ) -> None:
         with self._ws_lock:
             self._watch_connected = False
