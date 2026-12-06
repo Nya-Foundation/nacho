@@ -1,6 +1,19 @@
 # CHANGELOG
 
 
+## v1.1.1 (2026-12-06)
+
+### Bug Fixes
+
+- **docker**: Patch OS packages and remove pip from the runtime image
+  ([`cfdeec3`](https://github.com/Nya-Foundation/nacho/commit/cfdeec346f053fa59f1148777c1ca3a0aacd5c40))
+
+The 1.1.0 release published to PyPI but its image was blocked by the Trivy gate: HIGH findings in
+  Alpine's openssl and busybox packages, which have fixes the base image had not picked up, and in
+  the libraries pip vendors (msgpack, setuptools, urllib3). The runtime never installs anything, so
+  pip is removed rather than upgraded.
+
+
 ## v1.1.0 (2026-12-06)
 
 ### Build System
