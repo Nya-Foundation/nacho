@@ -1,154 +1,77 @@
-# Contributing to Nacho
-
-Thank you for considering a contribution. This document describes how the
-project is developed, tested, and released, so your pull request lands
-smoothly.
+# Contributing
 
 ## Scope
 
-Nacho is feature-complete and in maintenance mode. Bug fixes, security
-fixes, dependency updates, and documentation improvements are welcome.
-Please open an issue before starting on a new feature: it will usually be
-declined so the project stays small enough to keep maintained.
+Nacho is feature-complete and in maintenance mode. Bug fixes, security fixes,
+dependency updates, and documentation improvements are welcome. Please open
+an issue before starting on a new feature: it will usually be declined, so
+that the project stays small enough to keep maintained.
 
-## Code of conduct
-
-Be respectful and constructive. Assume good intent, consider differing
-viewpoints, and keep discussions focused on what is best for the project.
-
-## Branch model
-
-```
-feature branch -> dev -> staging -> main
-```
-
-- `dev` — active development. All features and fixes are integrated here first.
-- `staging` — pre-production. Changes are promoted here for integration testing.
-- `main` — production. Merging here triggers an automated release.
-
-Create feature branches from `dev`, using descriptive names:
-
-- `feature/<short-description>` for new features
-- `fix/<issue-description>` for bug fixes
-- `docs/<update-description>` for documentation
-- `refactor/<component>` for restructuring
-
-Keep each branch focused on a single change.
-
-## Development setup
-
-1. Fork the repository and clone your fork:
-
-   ```bash
-   git clone https://github.com/<your-username>/nacho.git
-   cd nacho
-   git remote add upstream https://github.com/Nya-Foundation/nacho.git
-   ```
-
-2. Install with [uv](https://docs.astral.sh/uv/):
-
-   ```bash
-   uv sync --all-extras
-   ```
-
-   This creates a virtual environment with every extra and all development
-   tools. Run project commands through it: `uv run pytest`,
-   `uv run nacho --help`.
-
-   If you prefer pip:
-
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate   # Windows: .venv\Scripts\activate
-   pip install -e .[dev]
-   ```
-
-## Code style
-
-Formatting and linting are enforced by [ruff](https://docs.astral.sh/ruff/)
-(configured in `pyproject.toml`). Format and lint before pushing:
+## Setup
 
 ```bash
-uvx ruff format .
-uvx ruff check .
+git clone https://github.com/Nya-Foundation/nacho.git
+cd nacho
+uv sync --all-extras
+```
+
+[uv](https://docs.astral.sh/uv/) creates the virtual environment and installs
+every extra and development tool. Run project commands through it, for
+example `uv run nacho --help`.
+
+## Checks
+
+Run these before opening a pull request. CI runs the same ones.
+
+```bash
+uv run ruff format .
+uv run ruff check .
 uv run mypy
+uv run pytest
 ```
 
-CI checks formatting on every pull request. Beyond formatting, match the
-style of the surrounding code: small focused functions, explicit error
-handling, and comments only where the code cannot speak for itself.
+## Tests
 
-## Testing
+Tests are grouped by folder under `tests/`, and each folder is a pytest
+marker. A plain `pytest` runs the fast suites and enforces 95% coverage; the
+slower suites are opt-in:
 
-Tests live under `tests/`, grouped by scope: `unit/`, `smoke/`,
-`integration/`, `e2e/`, `ui/`, and `docker/`. Each test is automatically tagged with
-a pytest marker matching its folder, so there is no per-file marker
-boilerplate.
+| Command | Runs |
+|---|---|
+| `uv run pytest` | `unit` and `smoke` |
+| `uv run pytest -m "integration or e2e" --no-cov` | Real server processes |
+| `uv run pytest -m ui --no-cov` | The web UI in a browser. Needs `uv run playwright install chromium` once |
+| `uv run pytest -m docker --no-cov` | Builds and exercises the container image |
 
-The default run executes the fast suites only; the heavier suites are opt-in:
-
-```bash
-uv run pytest                                   # unit + smoke; run on every change
-uv run pytest -m "integration or e2e" --no-cov  # spawns real server processes
-uv run pytest -m ui --no-cov                    # drives the web UI (needs `playwright install chromium`)
-uv run pytest -m docker --no-cov                # builds and exercises the Docker image
-uv run pytest -m "" --no-cov                    # everything
-```
-
-The default run enforces a 95% coverage gate. Pass `--no-cov` when running an
-opt-in suite on its own — a single marker selection does not exercise enough
-of the codebase to clear the threshold.
-
-Ship new code with tests in the folder matching its scope. Bug fixes should
-include a test that fails without the fix. Prefer event- or condition-based
-waits over fixed sleeps in anything asynchronous.
+A bug fix should come with a test that fails without it. In asynchronous
+tests, wait on a condition rather than sleeping for a fixed time.
 
 ## Pull requests
 
-1. Branch from `dev` and make your change.
-2. Add or update tests, and run the fast suites locally.
-3. Open a pull request against `dev` with a description of what changed and
-   why.
-4. Make sure CI passes, and address review feedback.
+1. Branch from `dev`, which is where changes are integrated before they are
+   promoted to `staging` and then `main`.
+2. Keep the pull request to one change, and say what changed and why.
+3. Open it against `dev`. It needs passing CI and one maintainer approval.
 
-Every pull request needs at least one maintainer approval before merging.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/),
+because they decide the next version number:
 
-## Commit messages
-
-Releases are automated with semantic-release, so commit messages follow
-[Conventional Commits](https://www.conventionalcommits.org/):
-
-| Prefix | Effect |
+| Prefix | Release |
 |---|---|
-| `feat:` | minor version bump |
-| `fix:` | patch version bump |
-| `docs:`, `refactor:`, `test:`, `chore:` | no version bump |
+| `fix:` | Patch |
+| `feat:` | Minor |
+| A `BREAKING CHANGE:` footer | Major |
+| `docs:`, `refactor:`, `test:`, `chore:` | None |
 
-Note breaking changes with a `BREAKING CHANGE:` footer, which triggers a
-major version bump.
+## Releases
 
-## Release process
+Merging to `main` releases automatically. The pipeline runs every test suite,
+computes the version from the commit messages, publishes to PyPI, creates a
+GitHub release with a changelog, and builds, scans, and pushes the container
+images to Docker Hub and GHCR.
 
-Merges to `main` run the release pipeline automatically:
+## Reporting bugs
 
-1. The full test suite runs (unit, smoke, integration, e2e, the browser UI
-   suite, and the Docker image suite), and the release is blocked if
-   anything fails.
-2. semantic-release calculates the next version from commit messages.
-3. A GitHub release is created with a generated changelog.
-4. The package is published to PyPI.
-5. Multi-architecture Docker images are built, scanned, and pushed to Docker
-   Hub and GHCR.
-
-Versioning follows [Semantic Versioning](https://semver.org/).
-
-## Reporting bugs and requesting features
-
-Use the [GitHub issue tracker](https://github.com/Nya-Foundation/nacho/issues).
-
-For bugs, include: a clear title, steps to reproduce, expected and actual
-behavior, environment details (OS, Python version, install extras), and logs
-where applicable.
-
-For feature requests, include: the problem you are trying to solve, the
-solution you would like, and any alternatives you have considered.
+Open an [issue](https://github.com/Nya-Foundation/nacho/issues) with the steps
+to reproduce, what you expected, what happened, and your environment:
+operating system, Python version, and installed extras.
